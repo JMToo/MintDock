@@ -70,7 +70,8 @@ namespace PokeCatchLauncher
                     ? Get(matches[0],"url") as string : null;
                 if (legacy == url && legacy != null) return;
                 if (legacy == null || url != Bookmark(id) ||
-                    (legacy != ReadFavorite(id,"DockBookmark.v170.txt") && legacy != ReadFavorite(id,"DockBookmark.v160.txt") &&
+                    (legacy != ReadFavorite(id,"DockBookmark.v171.txt") &&
+                     legacy != ReadFavorite(id,"DockBookmark.v170.txt") && legacy != ReadFavorite(id,"DockBookmark.v160.txt") &&
                      legacy != ReadFavorite(id,"DockBookmark.v152.txt") && legacy != ReadFavorite(id,"DockBookmark.v1.txt")))
                     throw new InvalidDataException("同步书签重名或已被编辑。请核对专用 Edge 的「" + Label(id) + "」书签。");
                 var hits = Regex.Matches(text, @"""url""\s*:\s*(?<value>""(?:\\.|[^""\\])*"")")

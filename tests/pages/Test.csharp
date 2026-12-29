@@ -13,6 +13,10 @@ using PokeCatchLauncher;
 class CheckPages
 {
     const string Site = "https://pokecatch-boxsync.pages.dev/";
+    static readonly bool Training = typeof(PlannerPages).Assembly.GetName().Version >= new Version(1,7,0);
+    static readonly string[] Required = typeof(PlannerPages).Assembly.GetName().Version >= new Version(1,8,0)
+        ? new[] { "function profileSync(", "function decodeTraining(", "function huntRoster(" }
+        : new[] { "function profileSync(", "function decodeTraining(" };
     static void Check(bool value, string what)
     {
         if (!value) throw new Exception(what);
@@ -51,12 +55,16 @@ class CheckPages
 
     static void Confirm(string text, string source)
     {
-        Check(text.Contains("function profileSync(") && text.Contains("function decodeTraining(") &&
-              text.Contains("box.training"), "missing training bridge");
         Check(text.Contains("data-planner=\"" + source + "\""), "wrong source " + source);
         Check(text.Contains("connect-src 'self'") && text.Contains("X-PC-Dock") &&
             text.Contains("pcdock.revision.v1") && text.Contains("pokecatch.underground.profiles.v1") &&
             !text.Contains("connect-src 'none'"), "missing bridge");
+        if (Training)
+        {
+            foreach (string marker in Required)
+                Check(text.Contains(marker), source + " snapshot needs a rebuild, missing " + marker);
+            Check(text.Contains("box.training"), source + " adapter lacks training support");
+        }
     }
 
     static int Main(string[] args)
@@ -95,6 +103,16 @@ class CheckPages
             Check(pages.GetPage() == backup, "MIME");
             handler.Next = () => Reply(html, "text/html", HttpStatusCode.Redirect);
             Check(pages.GetPage() == backup, "redirect");
+            if (Training)
+            {
+                foreach (string marker in Required)
+                {
+                    // A marker outside the script is not a usable function.
+                    string old = html.Replace(marker, "function removed(").Replace("<head>", "<head><!-- " + marker + " -->");
+                    handler.Next = () => Reply(old, "text/html", HttpStatusCode.OK);
+                    Check(pages.GetPage() == backup, "cold load accepted an incompatible online page lacking " + marker);
+                }
+            }
             handler.Next = () => Reply(html, "text/html", HttpStatusCode.OK);
             string first = Read(pages.GetPage());
             Confirm(first, "online");
@@ -114,16 +132,17 @@ class CheckPages
             string cached = Read(pages.GetPage());
             Confirm(cached, "cached");
             Check(cached.Contains("<title>UPDATED "), "last good page");
+            if (Training)
+            {
+                string old = html.Replace(Required[0], "function removedA(").Replace(Required[1], "function removedB(");
+                handler.Next = () => Reply(old, "text/html", HttpStatusCode.OK);
+                Check(Read(pages.GetPage()) == cached, "old release replaced the last compatible snapshot");
+                Console.WriteLine("PASS training bridge, embedded snapshot and rejection of older deployments");
+            }
             handler.Next = () => { throw new TaskCanceledException(); };
             Check(Read(pages.GetPage()) == cached, "cancellation");
             handler.Next = () => Reply(html.Replace("<script>", "<script></script><script>"), "text/html",HttpStatusCode.OK);
             Check(Read(pages.GetPage()) == cached, "second script must not be accepted");
-            foreach (string marker in new[] { "function profileSync(", "function decodeTraining(" })
-            {
-                string old = html.Replace(marker, "function removed(").Replace("<title>", "<title>" + marker);
-                handler.Next = () => Reply(old, "text/html", HttpStatusCode.OK);
-                Check(Read(pages.GetPage()) == cached, "older release must not replace the current page");
-            }
             Console.WriteLine("PASS offline, untrusted responses, correct origin, local adapter, ETag, new releases, last good version");
         }
         // The size limit applies to UTF-8 bytes, not character count or gzip size.
@@ -153,7 +172,7 @@ class CheckPages
             {
                 var content = Read(live.GetPage());
                 Confirm(content, "online");
-                Check(content.Contains("/*BS3*/"), "latest planner");
+                Check(content.Contains("/*BS5*/"), "latest planner");
                 Console.WriteLine("PASS production site via the release executable");
             }
         }
