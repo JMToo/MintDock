@@ -7,7 +7,7 @@
     <RootNamespace>PokeCatchLauncher</RootNamespace>
     <AssemblyName>PokeCatchLauncher</AssemblyName>
     <Product>MintDock</Product>
-    <Version>1.7.0</Version>
+    <Version>1.7.1</Version>
     <ApplicationIcon>Launcher.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Prefer32Bit>false</Prefer32Bit>
@@ -43,6 +43,7 @@
     <EmbeddedResource Include="DockAssets\DockBookmark.v1.txt" LogicalName="DockBookmark.v1.txt" />
     <EmbeddedResource Include="DockAssets\DockBookmark.v152.txt" LogicalName="DockBookmark.v152.txt" />
     <EmbeddedResource Include="DockAssets\DockBookmark.v160.txt" LogicalName="DockBookmark.v160.txt" />
+    <EmbeddedResource Include="DockAssets\DockBookmark.v170.txt" LogicalName="DockBookmark.v170.txt" />
     <EmbeddedResource Include="Diagnostics.html" LogicalName="Diagnostics.html" />
     <Resource Include="Launcher.ico" />
     <Resource Include="Art\*.png" />
