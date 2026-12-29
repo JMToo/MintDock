@@ -51,6 +51,8 @@ class CheckPages
 
     static void Confirm(string text, string source)
     {
+        Check(text.Contains("function profileSync(") && text.Contains("function decodeTraining(") &&
+              text.Contains("box.training"), "missing training bridge");
         Check(text.Contains("data-planner=\"" + source + "\""), "wrong source " + source);
         Check(text.Contains("connect-src 'self'") && text.Contains("X-PC-Dock") &&
             text.Contains("pcdock.revision.v1") && text.Contains("pokecatch.underground.profiles.v1") &&
@@ -116,6 +118,12 @@ class CheckPages
             Check(Read(pages.GetPage()) == cached, "cancellation");
             handler.Next = () => Reply(html.Replace("<script>", "<script></script><script>"), "text/html",HttpStatusCode.OK);
             Check(Read(pages.GetPage()) == cached, "second script must not be accepted");
+            foreach (string marker in new[] { "function profileSync(", "function decodeTraining(" })
+            {
+                string old = html.Replace(marker, "function removed(").Replace("<title>", "<title>" + marker);
+                handler.Next = () => Reply(old, "text/html", HttpStatusCode.OK);
+                Check(Read(pages.GetPage()) == cached, "older release must not replace the current page");
+            }
             Console.WriteLine("PASS offline, untrusted responses, correct origin, local adapter, ETag, new releases, last good version");
         }
         // The size limit applies to UTF-8 bytes, not character count or gzip size.
@@ -145,7 +153,7 @@ class CheckPages
             {
                 var content = Read(live.GetPage());
                 Confirm(content, "online");
-                Check(content.Contains("/*BS2*/"), "latest planner");
+                Check(content.Contains("/*BS3*/"), "latest planner");
                 Console.WriteLine("PASS production site via the release executable");
             }
         }

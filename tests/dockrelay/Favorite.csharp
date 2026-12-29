@@ -21,6 +21,7 @@ class CheckFavorite
         try {
             Test("DockBookmark.v1.txt");
             Test("DockBookmark.v152.txt");
+            Test("DockBookmark.v160.txt");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
@@ -38,7 +39,8 @@ class CheckFavorite
             string next = DockExport.Bookmark(id), profile = Path.Combine(folder,"Default");
             string file = Path.Combine(profile,"Bookmarks");
             Require(next != old && next.Contains("dexBonus") && next.Contains("pokecatch-cloud-friends") &&
-                    !old.Contains("dexBonus"), "missing release bookmarks");
+                    next.Contains("projectTraining") && next.Contains("training") && !old.Contains("projectTraining") &&
+                    old.Contains("dexBonus") == (resource == "DockBookmark.v160.txt"), "missing release bookmarks");
             DockExport.Prepare(folder,id,next);
             var serializer = new JavaScriptSerializer();
             Require(File.ReadAllText(file).Contains(serializer.Serialize(next)), "new profile");

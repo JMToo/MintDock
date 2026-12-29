@@ -65,21 +65,28 @@
         profiles.every((p, i) => (saved.devices?.[i] || '') === (p.device || ''));
     } catch { return false; }
   }
-  function refresh() { bx.page = 0; resetPages(); persist(); render(); }
+  function refresh() { bx.page = 0; resetPages(); render(); }
   revert.addEventListener('click', () => {
     const previous = undo;
     undo = null;
     revert.hidden = true;
     if (!previous || previous.after !== pack() || !storageMatches() || !state.useBox ||
-        previous.target.expedition!==previous.applied) {
+        previous.target.expedition!==previous.applied||previous.target.training!==previous.training) {
       banner('档案已有变化，已保留当前修改。');
       return;
     }
     restoreSnapshot(previous.snapshot,previous.origin,previous.useBox);
     if (previous.fresh) profiles.pop();
+    if (!persist()) {
+      if(previous.fresh) profiles.push(previous.target);
+      swapSnapshot(previous.target,previous.items,previous.sync);
+      refresh();
+      halt('撤销未保存。请刷新后查看最新档案。');
+      return;
+    }
     refresh();
     // Keep the applied revision. Undo must survive both polling and reload.
-    banner(localOK ? '已撤销本次导入，等待启动器下次更新。' : '已在当前页面撤销，请导出备份。');
+    banner('已撤销本次导入，等待启动器下次更新。');
   });
 
   function apply(box) {
@@ -87,7 +94,8 @@
         !Array.isArray(box.mons) || !box.mons.length || box.mons.length > 20000) return false;
     const {entries, unknown} = BoxIO.parse(JSON.stringify(box), dexIds);
     if (!entries.length || unknown.length) return false;
-    decodeExpedition(box.expedition);
+    const items = makeProfile('',entries).items;
+    const sync = profileSync(items,box.expedition,box.training);
     if (!storageMatches()) {
       halt('本机档案已变化或无法保存。请检查浏览器存储并刷新配队页。');
       return false;
@@ -105,17 +113,23 @@
       target.device = marker;
       profiles.push(target);
     }
-    undo = {target, origin, fresh, useBox: state.useBox};
-    undo.snapshot=swapSnapshot(target,makeProfile('',entries).items,box.expedition);
+    undo = {target, origin, fresh, items, sync, useBox: state.useBox};
+    undo.snapshot=swapSnapshot(target,items,sync);
+    if (!persist()) {
+      restoreSnapshot(undo.snapshot,origin,undo.useBox);
+      if(fresh) profiles.pop();
+      undo=null;
+      revert.hidden=true;
+      refresh();
+      halt('本机档案已变化或存储空间不足，同步未保存。请刷新后重试。');
+      return false;
+    }
     undo.applied=target.expedition;
+    undo.training=target.training;
     refresh();
     undo.after = pack();
     revert.hidden = false;
-    if (!localOK) {
-      halt('本次导入仅在当前页面生效，请导出备份。');
-      return false;
-    }
-    banner('已同步到「' + target.name + '」 · ' + summaryCounts(target.items));
+    banner('已同步到「' + target.name + '」 · ' + summaryCounts(target.items) + (target.training?' · 含个体养成':''));
     return true;
   }
 

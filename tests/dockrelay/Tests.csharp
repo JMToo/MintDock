@@ -168,11 +168,37 @@ static class DockRelayTests
             Throws<InvalidDataException>(()=>host.Publish(A,Sample.Replace("70801","70801"+optional+"\"e30\"")));
             Check(Request("/dock/poll",a,Empty,200).Contains(r));
             Console.WriteLine("PASS optional expedition, old Box, bounded canonical base64url and rejected malformed data");
+            const string training = ",\"training\":";
+            string example = encode("{\"own\":[{\"id\":70801,\"rank\":2}],\"friends\":[]}");
+            foreach (string code in new[] { "YQ", "e30", "-_8", example, new string('A',8196) })
+            {
+                string projected = Sample.Substring(0,Sample.Length-1)+training+"\""+code+"\"}";
+                r = host.Publish(A,projected);
+                Check(Request("/dock/poll",a,Empty,200)=="{\"revision\":\""+r+"\",\"box\":"+projected+"}");
+            }
+            string combined = Sample.Substring(0,Sample.Length-1)+optional+"\"e30\""+training+"\""+example+"\"}";
+            r = host.Publish(A,"{\"training\":\""+example+"\",\"expedition\":\"e30\","+Sample.Substring(1));
+            foreach (string invalid in new[] { "true","1","null","[]","{}", "\"\"", "\"e30=\"", "\"e31\"",
+                "\"A\"", "\"xx\"", "\"YQ==\"", "\"a b\"", "\"AAAA/+++\"", "\"abc.d\"", "\"abc\\u0030\"",
+                "\""+new string('A',1048577)+"\"", "\""+new string('A',1048580)+"\"",
+                "\"e30\""+training+"\"e30\"", "\"e30\",\"rank\":5", "\"e30\",\"Training\":\"e30\"" })
+                Throws<InvalidDataException>(()=>host.Publish(A,Sample.Substring(0,Sample.Length-1)+training+invalid+"}"));
+            Throws<InvalidDataException>(()=>host.Publish(A,Sample.Replace("70801","70801"+training+"\"e30\"")));
+            Throws<InvalidDataException>(()=>host.Publish(A,combined+new string(' ',2097152)));
+            Check(Request("/dock/poll",a,Empty,200)=="{\"revision\":\""+r+"\",\"box\":"+combined+"}");
+            Check(!Request("/dock/poll",b,Empty,200).Contains(training));
+            r = host.Publish(A,Sample);
+            Check(Request("/dock/poll",a,Empty,200)=="{\"revision\":\""+r+"\",\"box\":"+Sample+"}");
+            Console.WriteLine("PASS optional training, canonical order, strict envelope, channel isolation and legacy replacement");
             var sb=new StringBuilder(Start);
             for (int i=0;i<20000;i++) { if(i>0)sb.Append(',');sb.Append(Row); }
             host.Publish(B,sb.ToString()+"]}");
             Check(Request("/dock/poll",b,Empty,200).Length>800000);
             Throws<InvalidDataException>(()=>host.Publish(B,sb.ToString()+","+Row+"]}"));
+            string largest = sb.ToString().Replace("70801","2147483647").Replace("\"box\"","\"daycare\"")+
+                "]"+optional+"\""+new string('A',8192)+"\""+training+"\""+new string('A',1048576)+"\"}";
+            br = host.Publish(B,largest);
+            Check(Request("/dock/poll",b,Empty,200)=="{\"revision\":\""+br+"\",\"box\":"+largest+"}");
             Console.WriteLine("PASS strict Box validation, nonempty, 20000 accepted and 20001 rejected");
             using(var slow=new TcpClient("127.0.0.1",48372))
             {

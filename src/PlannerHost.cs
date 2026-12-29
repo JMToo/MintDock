@@ -408,11 +408,11 @@ namespace PokeCatchLauncher
                 return result;
             }
 
-            // Validate only the transport envelope here. The planner owns the
-            // versioned expedition schema and validates it before use.
-            private string Expedition()
+            // Validate the unpadded base64url envelope here. The planner
+            // validates the versioned expedition and training records.
+            private string EncodedField(int limit)
             {
-                var value = Word(8192);
+                var value = Word(limit);
                 Check(value.Length > 0 && value.Length % 4 != 1);
                 const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
                 foreach (char c in value) Check(alphabet.IndexOf(c) >= 0);
@@ -456,7 +456,7 @@ namespace PokeCatchLauncher
             {
                 var b = new StringBuilder("{\"format\":\"pc-box-1\",\"ownedOnly\":true,\"mons\":[");
                 bool format = false, owned = false, mons = false;
-                string expedition = null;
+                string expedition = null, training = null;
                 Expect('{');
                 do
                 {
@@ -464,7 +464,8 @@ namespace PokeCatchLauncher
                     Expect(':');
                     if (key == "format" && !format) { Check(Word() == "pc-box-1"); format = true; }
                     else if (key == "ownedOnly" && !owned) { Check(Flag()); owned = true; }
-                    else if (key == "expedition" && expedition == null) expedition = Expedition();
+                    else if (key == "expedition" && expedition == null) expedition = EncodedField(8192);
+                    else if (key == "training" && training == null) training = EncodedField(1024 * 1024);
                     else if (key == "mons" && !mons)
                     {
                         Expect('[');
@@ -484,6 +485,7 @@ namespace PokeCatchLauncher
                 Check(pos == text.Length && format && owned && mons);
                 b.Append(']');
                 if (expedition != null) b.Append(",\"expedition\":\"").Append(expedition).Append('"');
+                if (training != null) b.Append(",\"training\":\"").Append(training).Append('"');
                 return b.Append('}').ToString();
             }
 
