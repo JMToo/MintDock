@@ -6,8 +6,8 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>PokeCatchLauncher</RootNamespace>
     <AssemblyName>PokeCatchLauncher</AssemblyName>
-    <Product>PokeCatch 启动器</Product>
-    <Version>1.5.1</Version>
+    <Product>MintDock</Product>
+    <Version>1.5.2</Version>
     <ApplicationIcon>Launcher.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Prefer32Bit>false</Prefer32Bit>

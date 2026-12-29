@@ -1,32 +1,32 @@
-# PokeCatch Launcher
+# MintDock
 
-PokeCatch 非官方 Windows 启动器。每个账号使用独立的 Microsoft Edge 资料，游戏和地下通道配队放在同一窗口的两个分页中。可以在侧栏手动同步 Box、打开配队页，或切回启动器管理账号。
+Windows 多账号游戏启动器。每个账号使用独立的 Microsoft Edge 资料，游戏和地下通道配队放在同一窗口的两个分页中。可以在侧栏手动同步 Box、打开配队页，或切回启动器管理账号。
 
-**[下载 Windows 启动器](https://github.com/JMToo/PokeCatchLauncher/releases/latest/download/PokeCatchLauncher.exe)**　·　[版本说明与校验值](https://github.com/JMToo/PokeCatchLauncher/releases/latest)　·　[在线地下通道配队](https://pokecatch-boxsync.pages.dev/)
+**[下载 Windows 启动器](https://github.com/JMToo/MintDock/releases/latest/download/MintDock.exe)**　·　[版本说明与校验值](https://github.com/JMToo/MintDock/releases/latest)　·　[在线地下通道配队](https://pokecatch-boxsync.pages.dev/)
 
 ## 开始使用
 
-1. 准备 Microsoft Edge 和 .NET Framework 4.8 或更高版本。下载 `PokeCatchLauncher.exe` 即可运行，免安装。
+1. 准备 Microsoft Edge 和 .NET Framework 4.8 或更高版本。下载 `MintDock.exe` 即可运行，免安装。
 2. 选一个账号入口打开游戏，在游戏官方网站登录。账号名称仅用于本机区分。请先确认原存档已绑定、已保存。
 3. 在游戏分页点左侧「同步 Box」，等显示「已同步」后点「配队网页」。如果误关配队分页，点同一按钮可以补开。
 4. 点右上角 × 会缩到托盘。要完全退出，请右键托盘图标选择「退出」。
 
-> 此工具与 PokeCatch 官方无隶属关系。Box 同步通过游戏页面中的导出书签读取本机存档，不代替玩家操作战斗或派遣。使用前请自行确认游戏规则。保持在线的实际效果取决于系统、网络、浏览器和游戏判定。
+> 此工具由玩家独立开发，与游戏官方无隶属关系。Box 同步通过游戏页面中的导出书签读取本机存档，不代替玩家操作战斗或派遣。使用前请自行确认游戏规则。保持在线的实际效果取决于系统、网络、浏览器和游戏判定。
 
 ## 版本更新
 
-本仓库提供的 EXE 已设置 `JMToo/PokeCatchLauncher` 作为更新来源。可在右上角「检查更新」或托盘菜单查看新版。自动检查可关闭，开启时在启动及常驻每 24 小时查询一次。同一新版只主动提醒一次，是否下载由你决定。
+本仓库提供的 EXE 已设置 `JMToo/MintDock` 作为更新来源。可在右上角「检查更新」或托盘菜单查看新版。自动检查可关闭，开启时在启动及常驻每 24 小时查询一次。同一新版只主动提醒一次，是否下载由你决定。
 
-从 v1.3.1、v1.4.0 或 v1.5.0 升级时，可以保留游戏窗口。先完成正在进行的同步，从托盘退出旧启动器，再运行新版。更早版本建议先保存游戏并关闭游戏窗口。不要同时运行多个版本。
+**从 v1.5.1 升级请先手动下载一次。** 仓库已更名，旧版的更新检查可能无法使用。v1.3.1 至 v1.5.1 可以保留游戏窗口，等 Box 同步结束后，右键托盘图标选择「退出」，再打开新版。只点 × 会让旧版继续运行。新版沿用原来的账号、登录资料和配队记录。把鼠标停在新版托盘图标上可查看运行版本。更早版本建议先保存游戏并关闭游戏窗口。
 
 版本检查仅向 GitHub 查询公开的最新正式版。设置和提醒记录保存在 `%LOCALAPPDATA%\PokeCatchLauncher\updates.xml` 中。配队网站独立更新。
 
-下载文件未使用代码签名。可以用 PowerShell 运行 `Get-FileHash .\PokeCatchLauncher.exe -Algorithm SHA256`，将结果与发布页中的 `SHA256SUMS.txt` 比对。
+下载文件未使用代码签名。可以用 PowerShell 运行 `Get-FileHash .\MintDock.exe -Algorithm SHA256`，将结果与发布页中的 `SHA256SUMS.txt` 比对。
 
 ## 首次登录
 
-1. 双击 `PokeCatchLauncher.exe`。首次启动会创建「主账号」和「小号」两个本地入口，默认开启「保持在线」。
-2. 点「主账号」的「打开游戏」，在 [PokeCatch 官网](https://pokecatch-online.app/) 用原来的 Google 或 Discord 账号登录。跳转到第三方登录时，Edge 可能临时显示来源地址或打开验证窗口，请核对域名。看到自己的训练家和进度后再继续。若出现存档选择，请核对训练家名、进度及时间。
+1. 双击 `MintDock.exe`。首次启动会创建「主账号」和「小号」两个本地入口，默认开启「保持在线」。
+2. 点「主账号」的「打开游戏」，在 [游戏官网](https://pokecatch-online.app/) 用原来的 Google 或 Discord 账号登录。跳转到第三方登录时，Edge 可能临时显示来源地址或打开验证窗口，请核对域名。看到自己的训练家和进度后再继续。若出现存档选择，请核对训练家名、进度及时间。
 3. 回到启动器，打开「小号」，用另一个游戏账号登录。以后可以点「全部启动」。点击已开账号的「切回游戏」会切到原窗口。
 
 名称只用于辨认窗口。两个入口不会自动选定或校验账号身份，首次请确认登录的是两个不同的游戏账号。不要同时在 Chrome 和启动器里打开同一份进度。原来只以游客身份保存在 Chrome 里的存档不会自动迁移，先在原浏览器确认游戏已绑定账号且云端保存成功。
@@ -93,13 +93,13 @@ PokeCatch 非官方 Windows 启动器。每个账号使用独立的 Microsoft Ed
 在 Windows 安装 .NET SDK 和 .NET Framework 4.8 Developer Pack 后，在仓库根目录运行以下命令。项目所需图标、界面素材、启动器书签、本机同步脚本和备用配队页面均已包含在源码目录中。
 
 ```powershell
-.\build.ps1 -Tests -UpdateRepository 'JMToo/PokeCatchLauncher'
+.\build.ps1 -Tests -UpdateRepository 'JMToo/MintDock'
 .\tests\releases\test.ps1
-.\tests\releases\dialog.ps1 -ExpectedRepository 'JMToo/PokeCatchLauncher'
+.\tests\releases\dialog.ps1 -ExpectedRepository 'JMToo/MintDock'
 .\tests\dockrelay\test.ps1
 .\tests\pages\test.ps1
 ```
 
-生成的单文件程序位于 `dist\PokeCatchLauncher.exe`。省略 `-UpdateRepository` 可在界面自行配置更新来源，运行对话框测试时也相应省略 `-ExpectedRepository`。
+生成的单文件程序位于 `dist\MintDock.exe`。省略 `-UpdateRepository` 可在界面自行配置更新来源，运行对话框测试时也相应省略 `-ExpectedRepository`。
 
 此仓库只包含启动器和配队页的运行时快照。独立的模拟数据库、网站研究工程和个人游戏档案不参与启动器构建。

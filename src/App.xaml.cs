@@ -37,7 +37,7 @@ namespace PokeCatchLauncher
             catch (Exception ex)
             {
                 MessageBox.Show("启动器无法打开，现有浏览器数据不会被清除。\n\n" + ex.GetBaseException().Message,
-                    "PokeCatch 启动器", MessageBoxButton.OK, MessageBoxImage.Error);
+                    "MintDock", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown(1);
             }
         }

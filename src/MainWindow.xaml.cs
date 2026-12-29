@@ -47,7 +47,7 @@ namespace PokeCatchLauncher
             SourceInitialized += (s, e) => DarkTitle(this);
             trayIcon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);
             tray.Icon = trayIcon;
-            tray.Text = "PokeCatch 启动器";
+            tray.Text = "MintDock " + LauncherUpdates.Label(LauncherUpdates.Installed);
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("显示启动器", null, (s, e) => ShowLauncher());
             updateMenu.Click += (s,e) => OpenUpdates();
@@ -57,7 +57,7 @@ namespace PokeCatchLauncher
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) ShowLauncher(); };
             tray.Visible = true;
             updates.Changed += RenderUpdates;
-            updates.Notify += version => tray.ShowBalloonTip(5000, "PokeCatch 启动器有更新",
+            updates.Notify += version => tray.ShowBalloonTip(5000, "MintDock 有更新",
                 "发现 " + version + "，可从启动器右上角查看 GitHub 发布页。", Forms.ToolTipIcon.Info);
             RenderUpdates();
             releaseTimer.Tick += async (s,e) => await updates.CheckAsync(false);
@@ -170,7 +170,7 @@ namespace PokeCatchLauncher
             if (!notified)
             {
                 notified = true;
-                tray.ShowBalloonTip(2600, "PokeCatch 仍在运行", "左键点击托盘图标恢复窗口，右键选择「退出」可关闭启动器。", Forms.ToolTipIcon.Info);
+                tray.ShowBalloonTip(2600, "MintDock 仍在运行", "左键点击托盘图标恢复窗口，右键选择「退出」可关闭启动器。", Forms.ToolTipIcon.Info);
             }
         }
         internal void ShowLauncher()
@@ -185,7 +185,7 @@ namespace PokeCatchLauncher
         private void Close_Click(object sender, RoutedEventArgs e) => Close();
         private void Size_Click(object sender, RoutedEventArgs e) =>
             WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-        private void Warn(string message) => MessageBox.Show(this, message, "PokeCatch 启动器", MessageBoxButton.OK, MessageBoxImage.Warning);
+        private void Warn(string message) => MessageBox.Show(this, message, "MintDock", MessageBoxButton.OK, MessageBoxImage.Warning);
         private void UpdateDock(Row row)
         {
             string id = row.Account.Id;
@@ -206,7 +206,7 @@ namespace PokeCatchLauncher
             }
             catch(Exception ex) { error = "未能连接配队侧栏。" + ex.GetBaseException().Message; }
         }
-        private bool Confirm(string message) => MessageBox.Show(this, message, "PokeCatch 启动器", MessageBoxButton.YesNo,
+        private bool Confirm(string message) => MessageBox.Show(this, message, "MintDock", MessageBoxButton.YesNo,
             MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
         private async Task UpdateAsync()
         {

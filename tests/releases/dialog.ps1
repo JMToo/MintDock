@@ -1,7 +1,7 @@
 param([string]$ExpectedRepository='', [switch]$Shots, [string]$Binary)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
-if (-not $Binary) { $Binary = Join-Path $root 'dist\PokeCatchLauncher.exe' }
+if (-not $Binary) { $Binary = Join-Path $root 'dist\MintDock.exe' }
 $framework = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
 $sdk = dotnet --version
 $compiler = Join-Path (Split-Path (Get-Command dotnet.exe).Source) "sdk\$sdk\Roslyn\bincore\csc.dll"

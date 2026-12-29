@@ -17,7 +17,7 @@ function Build-LocalProject([string]$ProjectPath) {
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 }
 Build-LocalProject 'src\PokeCatchLauncher.csproj'
-Copy-Item -LiteralPath 'src\bin\Release\net48\PokeCatchLauncher.exe' -Destination 'dist\PokeCatchLauncher.exe' -Force
+Copy-Item -LiteralPath 'src\bin\Release\net48\PokeCatchLauncher.exe' -Destination 'dist\MintDock.exe' -Force
 if ($Tests) {
     Build-LocalProject 'tests\LauncherTests.csproj'
     & '.\tests\bin\Release\net48\LauncherTests.exe'
