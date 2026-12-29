@@ -8,8 +8,25 @@ using PokeCatchLauncher;
 
 class CheckFavorite
 {
-    static void Require(bool ok) { if (!ok) throw new Exception("Favorite migration check failed."); }
-    static void Main()
+    static void Require(bool ok, string action) { if (!ok) throw new Exception("Favorite check failed: " + action); }
+    static string Read(string resource, string id)
+    {
+        using (var stream = typeof(DockExport).Assembly.GetManifestResourceStream(resource))
+        using (var reader = new StreamReader(stream, Encoding.UTF8))
+            return reader.ReadToEnd().Replace("DOCKTAG",DockExport.Tag(id));
+    }
+
+    static int Main()
+    {
+        try {
+            Test("DockBookmark.v1.txt");
+            Test("DockBookmark.v152.txt");
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+    }
+
+    static void Test(string resource)
     {
         string id = Guid.NewGuid().ToString("N");
         string folder = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id));
@@ -17,34 +34,50 @@ class CheckFavorite
         Directory.CreateDirectory(folder);
         try
         {
-            string old;
-            using (var stream = typeof(DockExport).Assembly.GetManifestResourceStream("DockBookmark.v1.txt"))
-            using (var reader = new StreamReader(stream, Encoding.UTF8))
-                old = reader.ReadToEnd().Replace("DOCKTAG",DockExport.Tag(id));
+            string old = Read(resource,id);
             string next = DockExport.Bookmark(id), profile = Path.Combine(folder,"Default");
             string file = Path.Combine(profile,"Bookmarks");
-            Require(next.Contains("pokecatch-cloud-friends") && !old.Contains("pokecatch-cloud-friends"));
-            Directory.CreateDirectory(profile);
+            Require(next != old && next.Contains("dexBonus") && next.Contains("pokecatch-cloud-friends") &&
+                    !old.Contains("dexBonus"), "missing release bookmarks");
+            DockExport.Prepare(folder,id,next);
             var serializer = new JavaScriptSerializer();
+            Require(File.ReadAllText(file).Contains(serializer.Serialize(next)), "new profile");
             string sample = serializer.Serialize(new {
-                roots = new { bookmark_bar = new { children = new[] {
+                roots = new { bookmark_bar = new { children = new object[] {
                     new { id="9", type="url", name="example", url="https://example.org/" },
-                    new { id="21", type="url", name=DockExport.Label(id), url=old }
+                    new { id="21", type="url", name=DockExport.Label(id), url=old,
+                        guid="2154a4b4-c505-452d-8189-482be272d237", date_added="11538000000" }
                 } } }
             });
+            string literal = serializer.Serialize(old);
+            string encoded = literal.Replace("%20", @"\u002520");
+            sample = sample.Replace(literal,encoded);
             File.WriteAllText(file,sample);
             DockExport.Prepare(folder,id,next);
             string updated = File.ReadAllText(file);
-            Require(updated == sample.Replace(serializer.Serialize(old),serializer.Serialize(next)));
+            Require(updated == sample.Replace(encoded,serializer.Serialize(next)), "unrelated edits");
             DockExport.Prepare(folder,id,next);
             Require(File.ReadAllText(file)==updated &&
-                    File.ReadAllText(Directory.GetFiles(profile,"Bookmarks.before-pcbox-*.bak").Single())==sample);
-            string changed = sample.Replace(serializer.Serialize(old),serializer.Serialize(old+"edited"));
-            File.WriteAllText(file,changed);
-            bool rejected=false;
-            try { DockExport.Prepare(folder,id,next); } catch(InvalidDataException) { rejected=true; }
-            Require(rejected && File.ReadAllText(file)==changed);
-            Console.WriteLine("PASS favorite upgrade, unrelated links, backup, repeat and edited favorite refusal.");
+                    File.ReadAllText(Directory.GetFiles(profile,"Bookmarks.before-pcbox-*.bak").Single())==sample,
+                    "idempotence and backup");
+            foreach (string changed in new[] {
+                sample.Replace(encoded,serializer.Serialize(old+"edited")),
+                sample.Replace(encoded,serializer.Serialize(Read(resource,Guid.NewGuid().ToString("N")))),
+                sample.Replace(encoded,serializer.Serialize("https://example.org/custom")),
+                sample.Replace("\"example\"",serializer.Serialize(DockExport.Label(id))),
+                sample.Replace("\"https://example.org/\"",literal),
+                sample.Replace("\"type\":\"url\"","\"type\":\"folder\"")
+            })
+            {
+                Require(changed!=sample, "fixture replacement");
+                File.WriteAllText(file,changed);
+                bool rejected=false;
+                try { DockExport.Prepare(folder,id,next); } catch(InvalidDataException) { rejected=true; }
+                Require(rejected && File.ReadAllText(file)==changed &&
+                    Directory.GetFiles(profile,"Bookmarks.before-pcbox-*.bak").Length==1,
+                    "custom, duplicate or wrong account favorite overwritten");
+            }
+            Console.WriteLine("PASS " + resource + " upgrade, backup, unrelated bytes, repeat and conflict refusal.");
         }
         finally
         {

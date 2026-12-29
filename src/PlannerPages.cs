@@ -14,6 +14,8 @@ namespace PokeCatchLauncher
     internal sealed class PlannerPages : IDisposable
     {
         internal const string Site = "https://pokecatch-boxsync.pages.dev/";
+        // Keep the same uncompressed page budget as the v1.5.2 loader.
+        private const int MaxHtmlBytes = 24 * 1024 * 1024;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         private readonly object gate = new object();
         private readonly HttpClient client;
@@ -47,7 +49,7 @@ namespace PokeCatchLauncher
             client = new HttpClient(transport)
             {
                 Timeout = TimeSpan.FromSeconds(15),
-                MaxResponseContentBufferSize = 24 * 1024 * 1024
+                MaxResponseContentBufferSize = MaxHtmlBytes
             };
         }
 
@@ -86,7 +88,9 @@ namespace PokeCatchLauncher
                             !string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html",
                                            StringComparison.OrdinalIgnoreCase))
                             return previous?.Cached ?? fallback;
-                        var html = Utf8.GetString(await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false));
+                        var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                        if (bytes.Length > MaxHtmlBytes) return previous?.Cached ?? fallback;
+                        var html = Utf8.GetString(bytes);
                         var page = Prepare(html, response.Headers.ETag);
                         lock (gate) if (!disposed) last = page;
                         return page.Online;
@@ -120,16 +124,20 @@ namespace PokeCatchLauncher
                 !html.Contains("function makeProfile(") || !html.Contains("render();"))
                 throw new InvalidDataException("配队页与启动器不兼容。");
             string head = html.Substring(0, script).Replace("connect-src 'none'", "connect-src 'self'");
-            string tail = html.Insert(end, "\n;" + adapter + "\n").Substring(script + "<script>".Length);
+            // Stream the adapter after the script instead of duplicating the full
+            // document to insert it. The data section can be tens of MB in UTF-16.
+            int start = script + "<script>".Length;
+            string body = html.Substring(start, end - start);
+            string footer = html.Substring(end);
             return new Snapshot
             {
                 Tag = tag,
-                Online = Compress(head, "online", tail),
-                Cached = Compress(head, "cached", tail)
+                Online = Compress(head, "online", body, footer),
+                Cached = Compress(head, "cached", body, footer)
             };
         }
 
-        private static byte[] Compress(string head, string source, string tail)
+        private byte[] Compress(string head, string source, string body, string footer)
         {
             using (var buffer = new MemoryStream())
             {
@@ -138,7 +146,11 @@ namespace PokeCatchLauncher
                 {
                     writer.Write(head);
                     writer.Write("<script data-planner=\"" + source + "\">");
-                    writer.Write(tail);
+                    writer.Write(body);
+                    writer.Write("\n;");
+                    writer.Write(adapter);
+                    writer.Write("\n");
+                    writer.Write(footer);
                 }
                 return buffer.ToArray();
             }

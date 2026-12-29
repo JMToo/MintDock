@@ -148,11 +148,13 @@ static class DockRelayTests
                 Throws<InvalidDataException>(()=>host.Publish(A,item));
             Check(Request("/dock/poll",a,Empty,200).Contains(r));
             const string optional = ",\"expedition\":";
-            string projection = Convert.ToBase64String(Encoding.ASCII.GetBytes(
+            string projectedJson =
                 "{\"day\":\"2026-12-28\",\"at\":1798450000000,\"slots\":4,\"sent\":1,\"used\":[70801]," +
-                "\"busy\":[],\"blocked\":[],\"caves\":[[0,\"flooded\",0]],\"friendAt\":0,\"friends\":[],\"friendStatus\":\"missing\"}"))
+                "\"busy\":[],\"blocked\":[],\"caves\":[[0,\"flooded\",0]],\"friendAt\":0,\"friends\":[],\"friendStatus\":\"missing\"}";
+            Func<string,string> encode = value => Convert.ToBase64String(Encoding.ASCII.GetBytes(value))
                 .TrimEnd('=').Replace('+','-').Replace('/','_');
-            foreach (string code in new[] { projection, "e30", "-_8", new string('A',8192) })
+            foreach (string code in new[] { encode(projectedJson), encode("{\"dexBonus\":0,"+projectedJson.Substring(1)),
+                encode("{\"dexBonus\":63,"+projectedJson.Substring(1)), "e30", "-_8", new string('A',8192) })
             {
                 string extended = Sample.Substring(0,Sample.Length-1) + optional + "\"" + code + "\"}";
                 string reversed = "{\"expedition\":\"" + code + "\"," + Sample.Substring(1);

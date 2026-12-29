@@ -51,13 +51,13 @@ namespace PokeCatchLauncher
     {
         // Edge can append a memory-use reading to a native tab's accessible name.
         // The title is used only to focus an existing tab, never for account authorization.
-        const string Title = "PokeCatch · 地下通道配队";
+        static readonly string[] Titles = { "PokéCatch · 训练家助手", "PokeCatch · 地下通道配队" };
         static readonly Regex MemorySuffix = new Regex(
             @"\A - (?:記憶體使用量|内存使用量|内存使用情况|内存占用量|Memory usage|Memory Usage) - [0-9.,]+ [KMGT]?B\z",
             RegexOptions.CultureInvariant);
-        internal static bool IsPlanner(string title) => title == Title ||
-            (title != null && title.StartsWith(Title, StringComparison.Ordinal) &&
-             MemorySuffix.IsMatch(title.Substring(Title.Length)));
+        internal static bool IsPlanner(string title) => title != null && Titles.Any(name =>
+            title == name || (title.StartsWith(name, StringComparison.Ordinal) &&
+            MemorySuffix.IsMatch(title.Substring(name.Length))));
 
         // Stay in the specified window's native Edge tab strip. Never descend into
         // a web document, invoke a page control or focus an unrelated browser.

@@ -78,6 +78,10 @@ class CheckPages
             .Replace("connect-src 'self'","connect-src 'none'")
             .Replace("\n;" + client + "\n</script>","</script>");
         Check(!html.Contains("X-PC-Dock"), "cannot recover static page fixture");
+        if (args.Length > 0 && args[0] != "--live") html = File.ReadAllText(args[0]);
+        const int limit = 24 * 1024 * 1024;
+        int size = Encoding.UTF8.GetByteCount(html);
+        Check(size<limit,"page exceeds the 24 MiB v1.5.2 budget");
         var handler = new Transport();
         using (var pages = new PlannerPages(backup,handler))
         {
@@ -92,6 +96,13 @@ class CheckPages
             handler.Next = () => Reply(html, "text/html", HttpStatusCode.OK);
             string first = Read(pages.GetPage());
             Confirm(first, "online");
+            Check(first.EndsWith(html.Substring(html.LastIndexOf("</script>",StringComparison.Ordinal)),StringComparison.Ordinal),
+                "script footer differs");
+            int script = html.IndexOf("<script>",StringComparison.Ordinal) + "<script>".Length;
+            int adapted = first.IndexOf("<script data-planner=\"online\">",StringComparison.Ordinal) +
+                "<script data-planner=\"online\">".Length;
+            Check(String.CompareOrdinal(html,script,first,adapted,
+                html.LastIndexOf("</script>",StringComparison.Ordinal)-script)==0, "planner script differs");
             Check(String.IsNullOrEmpty(handler.LastTag), "unexpected conditional request");
             handler.Next = () => Reply("", "text/html", HttpStatusCode.NotModified);
             Check(first == Read(pages.GetPage()) && handler.LastTag == "\"test-build\"", "304 revalidation");
@@ -103,7 +114,22 @@ class CheckPages
             Check(cached.Contains("<title>UPDATED "), "last good page");
             handler.Next = () => { throw new TaskCanceledException(); };
             Check(Read(pages.GetPage()) == cached, "cancellation");
+            handler.Next = () => Reply(html.Replace("<script>", "<script></script><script>"), "text/html",HttpStatusCode.OK);
+            Check(Read(pages.GetPage()) == cached, "second script must not be accepted");
             Console.WriteLine("PASS offline, untrusted responses, correct origin, local adapter, ETag, new releases, last good version");
+        }
+        // The size limit applies to UTF-8 bytes, not character count or gzip size.
+        using (var pages = new PlannerPages(backup,handler,15000))
+        {
+            var large = html.Insert(html.IndexOf("<script>",StringComparison.Ordinal), new string(' ',limit-size-1));
+            handler.Next = () => Reply(large,"text/html",HttpStatusCode.OK);
+            Confirm(Read(pages.GetPage()), "online");
+            if (typeof(PlannerPages).Assembly.GetName().Version >= new Version(1,6,0))
+            {
+                handler.Next = () => Reply(large+"  ","text/html",HttpStatusCode.OK);
+                Confirm(Read(pages.GetPage()), "cached");
+            }
+            Console.WriteLine("PASS planner " + size + " bytes; near-limit UTF-8 fixture, loader " + typeof(PlannerPages).Assembly.GetName().Version);
         }
         var slow = new Transport();
         using (var hold = new ManualResetEventSlim())
@@ -113,7 +139,7 @@ class CheckPages
             Check(pages.GetPage() == backup && pages.GetPage() == backup && slow.Calls == 1, "shared slow request");
             hold.Set();
         }
-        if (args.Length > 0 && args[0] == "--live")
+        if (Array.IndexOf(args,"--live") >= 0)
         {
             using (var live = new PlannerPages(backup))
             {

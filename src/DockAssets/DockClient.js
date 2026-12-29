@@ -4,6 +4,7 @@
   if (window !== window.top || location.origin !== 'http://127.0.0.1:48372' ||
       location.pathname !== '/' || location.search) return;
 
+  document.title = 'PokéCatch · 训练家助手';
   const sessionKey = 'pcdock.page.v1';
   const revisionKey = 'pcdock.revision.v1';
   const supplied = /^#pcdock=([0-9a-f]{64})$/.exec(location.hash);

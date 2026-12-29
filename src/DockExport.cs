@@ -64,12 +64,13 @@ namespace PokeCatchLauncher
             string next;
             if (matches.Length != 0)
             {
-                if (matches.Length == 1 && (Get(matches[0],"url") as string) == url) return;
-                // Upgrade only a verbatim previous release for this profile. Edge may have
-                // re-escaped its URL. Keep the GUID, position and every unrelated byte.
-                string legacy = ReadFavorite(id, "DockBookmark.v1.txt");
-                if (matches.Length != 1 || (Get(matches[0],"url") as string) != legacy ||
-                    (Get(matches[0],"type") as string) != "url" || url != Bookmark(id))
+                // Match only the exact released script for this account after JSON
+                // unescaping. Do not URI-decode or match just a label or script prefix.
+                string legacy = matches.Length == 1 && (Get(matches[0],"type") as string) == "url"
+                    ? Get(matches[0],"url") as string : null;
+                if (legacy == url && legacy != null) return;
+                if (legacy == null || url != Bookmark(id) ||
+                    (legacy != ReadFavorite(id,"DockBookmark.v152.txt") && legacy != ReadFavorite(id,"DockBookmark.v1.txt")))
                     throw new InvalidDataException("同步书签重名或已被编辑。请核对专用 Edge 的「" + Label(id) + "」书签。");
                 var hits = Regex.Matches(text, @"""url""\s*:\s*(?<value>""(?:\\.|[^""\\])*"")")
                     .Cast<Match>().Select(m => m.Groups["value"])
