@@ -1,0 +1,55 @@
+// Compile as DockCheck.exe next to a copy of the release launcher. Uses no browser.
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Web.Script.Serialization;
+using PokeCatchLauncher;
+
+class CheckFavorite
+{
+    static void Require(bool ok) { if (!ok) throw new Exception("Favorite migration check failed."); }
+    static void Main()
+    {
+        string id = Guid.NewGuid().ToString("N");
+        string folder = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id));
+        if (Directory.Exists(folder)) throw new IOException("Fixture must be new.");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string old;
+            using (var stream = typeof(DockExport).Assembly.GetManifestResourceStream("DockBookmark.v1.txt"))
+            using (var reader = new StreamReader(stream, Encoding.UTF8))
+                old = reader.ReadToEnd().Replace("DOCKTAG",DockExport.Tag(id));
+            string next = DockExport.Bookmark(id), profile = Path.Combine(folder,"Default");
+            string file = Path.Combine(profile,"Bookmarks");
+            Require(next.Contains("pokecatch-cloud-friends") && !old.Contains("pokecatch-cloud-friends"));
+            Directory.CreateDirectory(profile);
+            var serializer = new JavaScriptSerializer();
+            string sample = serializer.Serialize(new {
+                roots = new { bookmark_bar = new { children = new[] {
+                    new { id="9", type="url", name="example", url="https://example.org/" },
+                    new { id="21", type="url", name=DockExport.Label(id), url=old }
+                } } }
+            });
+            File.WriteAllText(file,sample);
+            DockExport.Prepare(folder,id,next);
+            string updated = File.ReadAllText(file);
+            Require(updated == sample.Replace(serializer.Serialize(old),serializer.Serialize(next)));
+            DockExport.Prepare(folder,id,next);
+            Require(File.ReadAllText(file)==updated &&
+                    File.ReadAllText(Directory.GetFiles(profile,"Bookmarks.before-pcbox-*.bak").Single())==sample);
+            string changed = sample.Replace(serializer.Serialize(old),serializer.Serialize(old+"edited"));
+            File.WriteAllText(file,changed);
+            bool rejected=false;
+            try { DockExport.Prepare(folder,id,next); } catch(InvalidDataException) { rejected=true; }
+            Require(rejected && File.ReadAllText(file)==changed);
+            Console.WriteLine("PASS favorite upgrade, unrelated links, backup, repeat and edited favorite refusal.");
+        }
+        finally
+        {
+            if (Path.GetFileName(folder)==id && Directory.GetParent(folder).FullName.TrimEnd('\\')==
+                AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\')) Directory.Delete(folder,true);
+        }
+    }
+}

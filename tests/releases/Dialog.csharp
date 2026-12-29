@@ -1,0 +1,131 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using PokeCatchLauncher;
+
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+
+// Render the dialog without showing a window, creating a tray icon, or running App.OnStartup.
+static class DialogTests
+{
+    const string Repo="example-user/Launcher";
+    static int calls, alerts;
+    static Version next=new Version(2,10,0,0);
+    static Task<Version> Fake(string repo,CancellationToken cancel)
+    {
+        calls++;
+        if (next==null) throw new InvalidOperationException("网络不可用");
+        return Task.FromResult(next);
+    }
+    static void Check(bool yes,string message) { if (!yes) throw new Exception(message); }
+    static void Press(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    static void Snapshot(UpdateDialog dialog,string path)
+    {
+        var root=(FrameworkElement)dialog.Content;
+        root.Measure(new Size(430,double.PositiveInfinity));
+        var size=new Size(430,root.DesiredSize.Height);
+        root.Arrange(new Rect(size));
+        Check(size.Height<540 && root.ActualWidth<=430,"dialog bounds "+size+" actual="+root.RenderSize+" check="+dialog.Auto.DesiredSize);
+        if (String.IsNullOrEmpty(path)) return;
+        var visual=new DrawingVisual();
+        using (var ctx=visual.RenderOpen())
+        {
+            ctx.DrawRectangle(dialog.Background,null,new Rect(size));
+            ctx.DrawRectangle(new VisualBrush(root),null,new Rect(new Point(root.Margin.Left,root.Margin.Top),root.RenderSize));
+        }
+        var bitmap=new RenderTargetBitmap(430,(int)Math.Ceiling(size.Height),96,96,PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var enc=new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(bitmap));
+        using (var file=File.Create(path)) enc.Save(file);
+    }
+    [STAThread] static int Main(string[] args)
+    {
+        try
+        {
+            var app=new App();
+            app.InitializeComponent();
+            string dir=args[0];
+            var expected=args[1]=="-"?null:args[1];
+            using (var actual=new LauncherUpdates(dir))
+                Check(actual.Repository==expected && actual.Pinned==(expected!=null),"built-in repository");
+            string shot(string name)=>args.Length==3 ? Path.Combine(args[2],name+".png") : null;
+            using (var u=new LauncherUpdates(dir,null,Fake))
+            {
+                u.Notify+=s=>alerts++;
+                u.CheckAsync(false).GetAwaiter().GetResult();
+                Check(calls==0 && !u.Pinned && u.Automatic,"unconfigured network");
+                var w=new UpdateDialog(null,u);
+                Check(!w.Check.IsEnabled && w.Visit.Visibility==Visibility.Collapsed,"empty controls");
+                Snapshot(w,shot("empty"));
+                w.Repo.Text="https://invalid.example/user/repo";
+                Press(w.Check);
+                Check(w.Problem.Visibility==Visibility.Visible && calls==0,"reject arbitrary server");
+                w.Repo.Text="https://github.com/"+Repo;
+                Press(w.Check);
+                Check(u.Repository==Repo && calls==1 && alerts==0 && u.Available,"manual check");
+                Check(w.Visit.Visibility==Visibility.Visible && w.Headline.Text.Contains("v2.10.0"),"download action");
+                Snapshot(new UpdateDialog(null,u),shot("new-version"));
+                u.Configure(Repo,false);
+            }
+            using (var u=new LauncherUpdates(dir,null,Fake))
+            {
+                Check(u.Repository==Repo && !u.Automatic,"persist address and opt-out");
+                u.Notify+=s=>alerts++;
+                u.CheckAsync(false).Wait();
+                Check(calls==1,"opt-out respected");
+                u.Configure(Repo,true);
+                u.CheckAsync(false).Wait();
+                Check(calls==2 && alerts==0,"manual version already seen");
+                next=new Version(2,11,0,0);
+                u.CheckAsync(false).Wait();
+                u.CheckAsync(false).Wait();
+                Check(alerts==1 && u.Available,"notify once per release");
+            }
+            using (var u=new LauncherUpdates(dir,null,Fake))
+            {
+                u.Notify+=s=>alerts++;
+                u.CheckAsync(false).Wait();
+                Check(alerts==1 && u.Available,"persist reminder without losing badge");
+                next=LauncherUpdates.Installed;
+                u.CheckAsync(true).Wait();
+                Check(!u.Available && alerts==1,"equal version");
+                next=null;
+                u.CheckAsync(true).Wait();
+                Check(u.Error=="网络不可用" && !u.Checking,"recover from offline");
+                u.Configure("",true);
+                Check(u.Repository==null && !u.Available,"clear configuration");
+            }
+            using (var u=new LauncherUpdates(dir,Repo,Fake))
+            {
+                u.Configure("unexpected/repo",true);
+                Check(u.Pinned && u.Repository==Repo,"embedded target locked");
+                var w=new UpdateDialog(null,u);
+                Check(w.Repo.IsReadOnly,"pinned field");
+                next=LauncherUpdates.Installed;
+                Press(w.Check);
+                Snapshot(w,shot("current"));
+            }
+            var wait=new TaskCompletionSource<Version>();
+            using (var u=new LauncherUpdates(dir,Repo,(repo,token)=>{
+                calls++;token.Register(()=>wait.TrySetCanceled());return wait.Task;
+            }))
+            {
+                int before=calls;
+                var work=u.CheckAsync(false);
+                u.CheckAsync(true).Wait();
+                Check(u.Checking && before+1==calls,"one request in flight");
+                u.Dispose();
+                Check(work.Wait(2000),"cancel on exit");
+            }
+            Console.WriteLine("PASS packaged update dialog, offline, startup, notify-once, opt-out, persistence, repository override, concurrent checks, shutdown");
+            return 0;
+        }
+        catch(Exception ex) {Console.Error.WriteLine(ex);return 1;}
+    }
+}

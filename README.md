@@ -2,6 +2,8 @@
 
 PokeCatch 非官方 Windows 启动器。每个账号使用独立的 Microsoft Edge 资料，游戏和地下通道配队放在同一窗口的两个分页中。可以在侧栏手动同步 Box、打开配队页，或切回启动器管理账号。
 
+**[下载 Windows 启动器](https://github.com/JMToo/PokeCatchLauncher/releases/latest/download/PokeCatchLauncher.exe)**　·　[版本说明与校验值](https://github.com/JMToo/PokeCatchLauncher/releases/latest)　·　[在线地下通道配队](https://pokecatch-boxsync.pages.dev/)
+
 ## 开始使用
 
 1. 准备 Microsoft Edge 和 .NET Framework 4.8 或更高版本。下载 `PokeCatchLauncher.exe` 即可运行，免安装。
@@ -13,11 +15,13 @@ PokeCatch 非官方 Windows 启动器。每个账号使用独立的 Microsoft Ed
 
 ## 版本更新
 
-当前版本 v1.5.1。公开发布后可在右上角「检查更新」查看 GitHub 最新正式版。自动检查可关闭，开启时在启动及常驻每 24 小时查询一次。同一新版只主动提醒一次，是否下载由你决定。
+本仓库提供的 EXE 已设置 `JMToo/PokeCatchLauncher` 作为更新来源。可在右上角「检查更新」或托盘菜单查看新版。自动检查可关闭，开启时在启动及常驻每 24 小时查询一次。同一新版只主动提醒一次，是否下载由你决定。
 
 从 v1.3.1、v1.4.0 或 v1.5.0 升级时，可以保留游戏窗口。先完成正在进行的同步，从托盘退出旧启动器，再运行新版。更早版本建议先保存游戏并关闭游戏窗口。不要同时运行多个版本。
 
 版本检查仅向 GitHub 查询公开的最新正式版。设置和提醒记录保存在 `%LOCALAPPDATA%\PokeCatchLauncher\updates.xml` 中。配队网站独立更新。
+
+下载文件未使用代码签名。可以用 PowerShell 运行 `Get-FileHash .\PokeCatchLauncher.exe -Algorithm SHA256`，将结果与发布页中的 `SHA256SUMS.txt` 比对。
 
 ## 首次登录
 
@@ -83,3 +87,19 @@ PokeCatch 非官方 Windows 启动器。每个账号使用独立的 Microsoft Ed
 - 登录由官网和 Edge 处理。手动点同步时，书签在游戏页解析本机存档，并用本机账号标识核对好友缓存。导出自有形态、异色、来源、洞窟、派遣状态、匿名借用编号和配额。完整存档、账号与好友标识、姓名均留在游戏页。不读取密码或 Cookie，不发送借用或派遣操作。请勿分享账号目录、配队页授权地址或密钥。使用同一 Windows 用户的人仍可打开各账号窗口。
 - 启动器从固定 HTTPS 网址获取公开的配队 HTML。配置更新仓库后，版本检查另行请求 GitHub API。两类请求均不附带游戏 Cookie、档案、Box 或本机授权密钥，不接受跳转。配队页面在本机 `127.0.0.1:48372` 显示，每个入口的独立密钥在 `Dock\<账号编号>\key`，Box 临时中转只在内存。持有标记保存在该专用 Edge 资料的本机网站存储。直接在普通浏览器里打开网站另有独立档案。不要把本机配队地址复制给另一个账号。
 - 若系统策略强制指定 Edge 数据目录，启动器会停止启动新窗口，防止错误共用浏览器数据。
+
+## 从源码构建
+
+在 Windows 安装 .NET SDK 和 .NET Framework 4.8 Developer Pack 后，在仓库根目录运行以下命令。项目所需图标、界面素材、启动器书签、本机同步脚本和备用配队页面均已包含在源码目录中。
+
+```powershell
+.\build.ps1 -Tests -UpdateRepository 'JMToo/PokeCatchLauncher'
+.\tests\releases\test.ps1
+.\tests\releases\dialog.ps1 -ExpectedRepository 'JMToo/PokeCatchLauncher'
+.\tests\dockrelay\test.ps1
+.\tests\pages\test.ps1
+```
+
+生成的单文件程序位于 `dist\PokeCatchLauncher.exe`。省略 `-UpdateRepository` 可在界面自行配置更新来源，运行对话框测试时也相应省略 `-ExpectedRepository`。
+
+此仓库只包含启动器和配队页的运行时快照。独立的模拟数据库、网站研究工程和个人游戏档案不参与启动器构建。

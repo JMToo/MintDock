@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>锁屏运行检测 · PokeCatch</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --fg:#edf5ff; --sub:#a7bad0; --mint:#68e5bd; --line:#283d55; --amber:#ffd18b;
+    font: 14px/1.6 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  }
+  * { box-sizing:border-box }
+  body {
+    margin:0; color:var(--fg); min-height:100vh; display:grid; place-items:center;
+    background:radial-gradient(ellipse at 30% 0%,#123145 0,transparent 58%),#081321;
+    padding:clamp(12px,3vh,32px) 18px;
+  }
+  main { width:min(100%,760px); min-width:0 }
+  header,.row,.tag,button { display:flex; align-items:center }
+  header,.row { justify-content:space-between; gap:12px }
+  header { margin:0 2px 18px }
+  h1,p { margin:0 }
+  h1 { font-size:clamp(20px,3.8vw,26px); font-weight:650; letter-spacing:.03em }
+  .brand { display:flex; align-items:center; gap:12px }
+  svg { color:var(--mint); background:#103a40; border:1px solid #22565a; border-radius:12px;
+        width:42px; height:42px; padding:7px; flex:none }
+  .tag { border:1px solid var(--line); font-size:12px; padding:4px 11px; gap:7px;
+         border-radius:20px; color:var(--sub); background:#0e1e30; white-space:nowrap }
+  .tag::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor }
+  section {
+    background:linear-gradient(135deg,#12273d,#0f1d30 70%); overflow:hidden;
+    border:1px solid #2a4359; border-radius:20px; box-shadow:0 16px 42px #02071144;
+    padding:clamp(16px,3vw,26px);
+  }
+  kbd { font:600 13px "Segoe UI",sans-serif; border-radius:5px; background:#1e344c;
+        padding:2px 6px; border:1px solid #36506b; white-space:nowrap }
+  b { font-weight:600 }
+  .muted,footer,.metric { color:var(--sub); font-size:13px }
+  .timer { margin:18px 0; gap:15px }
+  #elapsed { font:600 clamp(32px,7vw,50px)/1.2 "Segoe UI",sans-serif; letter-spacing:.02em;
+             font-variant-numeric:tabular-nums }
+  button {
+    padding:0 22px; min-height:44px; font:600 15px "Microsoft YaHei UI",sans-serif;
+    border:1px solid transparent; border-radius:11px; color:#06291f;
+    cursor:pointer; background:var(--mint); white-space:nowrap; justify-content:center;
+  }
+  button:hover { filter:brightness(1.09) }
+  button:focus-visible { outline:3px solid #c8efff; outline-offset:3px }
+  button.running { color:#b5ffe7; background:#12373e; border-color:#39716f }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px }
+  .metric { padding:13px 15px; border:1px solid var(--line); border-radius:12px; background:#0b192a }
+  .value { display:block; font-size:clamp(18px,3vw,24px); color:var(--fg);
+           line-height:1.55; font-weight:600; font-variant-numeric:tabular-nums }
+  .result { margin:18px 0 0; padding:14px 0 0; border-top:1px solid var(--line) }
+  #title { font-size:16px; display:block; margin-bottom:3px }
+  .good { color:var(--mint) }
+  .warn { color:var(--amber) }
+  footer { margin:13px 3px 0; font-size:12px }
+  @media(max-height:570px) {
+    body { padding-block:8px }
+    header,.timer,.result,footer { margin-block:8px }
+    section { padding-block:12px }
+    .metric { padding-block:7px }
+    .result { padding-top:8px; margin-bottom:0 }
+    #elapsed { font-size:34px }
+    svg { width:34px; height:34px }
+  }
+  @media(max-width:540px) {
+    body { padding-inline:10px }
+    .stats { grid-template-columns:1fr; gap:5px }
+    .metric { display:flex; align-items:center; justify-content:space-between; padding:6px 12px }
+    .brand { gap:8px }
+    svg { width:32px; height:32px; padding:4px }
+    button { padding:0 13px; font-size:14px }
+    .timer { flex-wrap:wrap }
+    .tag { padding:3px 7px }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 28 28" aria-hidden="true">
+        <path d="M2 15h6l4-11 5 20 4-9h5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </svg>
+      <h1>锁屏运行检测</h1>
+    </div>
+    <span class="tag" id="state">等待开始</span>
+  </header>
+  <section>
+    <p>点击开始，保持此页选中且窗口不最小化，按 <kbd>Win + L</kbd> 锁屏。<b>至少 2 分钟</b>后解锁，回到此页结束检测。</p>
+    <div class="row timer">
+      <div>
+        <div class="muted">已用时间</div>
+        <div id="elapsed" role="timer">00:00:00</div>
+      </div>
+      <button type="button" id="action">开始检测</button>
+    </div>
+    <div class="stats">
+      <div class="metric">累计隐藏<span class="value" id="hiddenTime">—</span></div>
+      <div class="metric">最长动画帧间隔<span class="value" id="frameTime">—</span></div>
+      <div class="metric">最长定时器间隔<span class="value" id="timerTime">—</span></div>
+    </div>
+    <div class="result" aria-live="polite">
+      <b id="title">等待检测</b>
+      <p class="muted" id="detail">检测页面可见性、动画帧和每 5 秒一次的定时回调。切换标签页也会影响结果。</p>
+    </div>
+  </section>
+  <footer>
+    判定标准为全程页面可见，动画帧间隔不超过 5 秒，定时器间隔不超过 8 秒。阈值仅供本地测试。<br>
+    本页无法确认 Windows 是否锁屏，也无法验证游戏进度或服务器在线状态。结果仅在此页显示，关闭后清除。
+  </footer>
+</main>
+<script>
+  'use strict';
+  const el = id => document.getElementById(id);
+  const action = el('action');
+  const duration = 120000, cadence = 5000, frameLimit = 5000, timerLimit = 8000;
+  let run = null;
+  const stamp = ms => {
+    const t = Math.floor(ms / 1000);
+    return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
+      .map(x => String(x).padStart(2, '0')).join(':');
+  };
+  const interval = ms => ms >= 60000 ? stamp(ms) :
+    ms >= 1000 ? (Math.ceil(ms / 10) / 100).toFixed(2) + ' 秒' : Math.ceil(ms) + ' 毫秒';
+
+  function message(state, title, detail, tone) {
+    el('state').textContent = state;
+    el('state').className = 'tag ' + tone;
+    el('title').textContent = title;
+    el('title').className = tone;
+    el('detail').textContent = detail;
+  }
+
+  function visibility(now) {
+    if (document.visibilityState !== 'visible') {
+      if (run.hiddenStart === null) {
+        run.hiddenStart = now;
+        run.hides++;
+      }
+    } else if (run.hiddenStart !== null) {
+      run.hidden += now - run.hiddenStart;
+      run.hiddenStart = null;
+    }
+  }
+
+  function report(now, finished) {
+    const s = run, elapsed = now - s.start;
+    const hidden = s.hidden + (s.hiddenStart === null ? 0 : now - s.hiddenStart);
+    // Include unfinished gaps in case the end click arrives before a delayed callback.
+    const frame = Math.max(s.frameMax, now - s.lastFrame);
+    const timer = Math.max(s.timerMax, now - s.lastTick);
+    if (Math.abs(Date.now() - s.wall - elapsed) > 2000) s.clockChanged = true;
+    el('elapsed').textContent = stamp(elapsed);
+    const issues = [];
+    function show(id, text, issue) {
+      el(id).textContent = text;
+      el(id).className = 'value' + (issue ? ' warn' : '');
+      if (issue) issues.push(issue);
+    }
+    show('hiddenTime', interval(hidden), s.hides && '页面隐藏 ' + s.hides + ' 次');
+    show('frameTime', s.frames || frame > frameLimit ? interval(frame) : '等待采样', frame > frameLimit && '动画帧停顿');
+    show('timerTime', s.ticks || timer > timerLimit ? interval(timer) : '等待采样', timer > timerLimit && '定时器延迟');
+    if (s.clockChanged) issues.push('系统计时出现偏差');
+    if (s.pageLeft) issues.push('检测页曾离开');
+    if (!finished) return;
+    if (issues.length) {
+      message('需复查', '检测期间出现中断或异常', issues.join('，') + '。请检查是否切换了标签页、最小化窗口或让电脑进入睡眠。', 'warn');
+    } else if (elapsed < duration || !s.frames || !s.ticks) {
+      message('样本不足', '本次时间不足，无法判断', '请重新开始，保持锁屏至少 2 分钟后再结束。', 'warn');
+    } else {
+      message('已结束', '此页未观察到明显停顿', '共记录 ' + s.ticks + ' 次定时回调。若已按提示锁屏，本次结果可用于评估此窗口在锁屏期间的运行情况。', 'good');
+    }
+  }
+
+  function begin() {
+    const start = performance.now();
+    const s = run = {
+      start, wall: Date.now(), hiddenStart: null, hidden: 0, hides: 0,
+      lastFrame: start, frameMax: 0, frames: 0, lastTick: start, timerMax: 0, ticks: 0
+    };
+    visibility(start);
+    action.textContent = '结束检测';
+    action.className = 'running';
+    message('检测中', '请手动锁屏', '解锁后点击「结束检测」查看完整结果。请勿刷新、关闭或切换此页。', 'good');
+    report(start, false);
+    s.raf = requestAnimationFrame(function frame() {
+      if (run !== s) return;
+      const now = performance.now();
+      s.frameMax = Math.max(s.frameMax, now - s.lastFrame);
+      s.lastFrame = now;
+      s.frames++;
+      s.raf = requestAnimationFrame(frame);
+    });
+    s.tick = setInterval(() => {
+      if (run !== s) return;
+      const now = performance.now();
+      s.timerMax = Math.max(s.timerMax, now - s.lastTick);
+      s.lastTick = now;
+      s.ticks++;
+    }, cadence);
+    s.refresh = setInterval(() => { if (run === s) report(performance.now(), false); }, 500);
+  }
+
+  function end() {
+    const now = performance.now();
+    visibility(now);
+    clearInterval(run.refresh);
+    clearInterval(run.tick);
+    cancelAnimationFrame(run.raf);
+    report(now, true);
+    run = null;
+    action.textContent = '重新检测';
+    action.className = '';
+  }
+  action.addEventListener('click', () => run ? end() : begin());
+  document.addEventListener('visibilitychange', () => { if (run) visibility(performance.now()); });
+  window.addEventListener('pagehide', () => { if (run) { run.pageLeft = true; end(); } });
+</script>
+</body>
+</html>

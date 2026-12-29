@@ -1,0 +1,105 @@
+using System;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using PokeCatchLauncher;
+
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+
+internal static class CheckRelease
+{
+    const string Name = "Example-user/PokeCatch_Win";
+    const string Url = "https://github.com/" + Name;
+    const string Json = "{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v1.10.0\",\"html_url\":\"https://invalid.example/\"}";
+    sealed class Fake : HttpMessageHandler
+    {
+        internal int Calls;
+        internal Func<HttpResponseMessage> Next;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken token)
+        {
+            Calls++;
+            Check(req.Method == HttpMethod.Get && req.RequestUri.AbsoluteUri ==
+                "https://api.github.com/repos/" + Name + "/releases/latest", "wrong API route");
+            Check(req.Content == null && !req.Headers.Contains("Authorization") && !req.Headers.Contains("Cookie") &&
+                req.Headers.Referrer == null && req.Headers.UserAgent.ToString() == "PokeCatchLauncher" &&
+                req.Headers.Accept.ToString() == "application/vnd.github+json", "unexpected headers");
+            return Task.FromResult(Next());
+        }
+    }
+
+    static void Check(bool value, string name)
+    {
+        if (!value) throw new Exception(name);
+    }
+
+    static Version Run(string text = Json, int code = 200, string type = "application/json", Exception fault = null)
+    {
+        var fake = new Fake { Next = () => {
+            if (fault != null) throw fault;
+            var response = new HttpResponseMessage((HttpStatusCode)code);
+            response.Content = new StringContent(text, Encoding.UTF8, type);
+            return response;
+        }};
+        try { return GitHubReleases.LatestAsync(Url, CancellationToken.None, fake).GetAwaiter().GetResult(); }
+        finally { Check(fake.Calls == 1, "unexpected retry"); }
+    }
+
+    static void Fails(Action work, string detail)
+    {
+        try { work(); }
+        catch (InvalidOperationException ex) { Check(ex.Message.Contains(detail), ex.Message); return; }
+        throw new Exception("unexpected success " + detail);
+    }
+
+    static int Main(string[] args)
+    {
+        try
+        {
+            foreach (var input in new[] { Name, Url, " " + Url + ".git ", Url + "/", Name + ".git", Url + ".git/" })
+            {
+                Check(GitHubReleases.Normalize(input) == Name, "normalize " + input);
+                Check(GitHubReleases.ReleaseUrl(input) == Url + "/releases/latest", "download URL");
+            }
+            foreach (var invalid in new[] { null, "", "owner", "-name/x", "a../b", "a--b/c", "user/..", "user/.", "user/%2e%2e",
+                "https://github.com.evil.example/a/b", "http://github.com/a/b", "https://evil@github.com/a/b",
+                @"a\b/repo", "user/repo?x", "user/repo#frag", "a/b/c", "a/\nb", "a/b.git.git", "a/" + new string('b', 101) })
+            {
+                Check(GitHubReleases.Normalize(invalid) == null && GitHubReleases.ReleaseUrl(invalid) == null, "unsafe URL");
+                var fake = new Fake();
+                Fails(() => GitHubReleases.LatestAsync(invalid, CancellationToken.None, fake).GetAwaiter().GetResult(), "仓库地址");
+                Check(fake.Calls == 0, "contacted invalid repo");
+            }
+            Console.WriteLine("PASS repository and fixed GitHub URL validation");
+            Check(Run() == new Version(1,10,0,0) && Run() > new Version(1,9,99,0), "numeric comparison");
+            Check(Run(Json.Replace("v1.10.0","1.2.3.4")) == new Version(1,2,3,4), "four components");
+            Check(Run(Json.Replace("v1.10.0","1.0.0")) == new Version(1,0,0,0), "without v");
+            foreach (var label in new[] { "v1.0", "v2.0.0-rc.1", "1.2.-1", "v1.0.0+build", "9999999999.1.1", "../x", "" })
+                Fails(() => Run(Json.Replace("v1.10.0",label)), "版本号");
+            foreach (var data in new[] { "[]", "", "{x", "null", "{\"tag_name\":\"v55.0.0\"}",
+                Json.Replace("draft\":false","draft\":true"), Json.Replace("prerelease\":false","prerelease\":true") })
+                Fails(() => Run(data), "版本信息");
+            Console.WriteLine("PASS stable releases, draft/pre-release rejection, numeric ordering, malformed data");
+            Fails(() => Run(code:404), "正式版");
+            foreach (int status in new[] {403,429}) Fails(() => Run(code:status), "限制");
+            foreach (int status in new[] {301,302,307,500,502}) Fails(() => Run(code:status), "HTTP");
+            Fails(() => Run(type:"text/html"), "版本信息");
+            Fails(() => Run(new string('x', 1024*1024+1)), "GitHub");
+            Fails(() => Run(fault:new HttpRequestException("offline")), "网络");
+            Fails(() => Run(fault:new TaskCanceledException()), "超时");
+            var cancelled = new Fake();
+            try { GitHubReleases.LatestAsync(Name, new CancellationToken(true), cancelled).GetAwaiter().GetResult(); throw new Exception("no cancellation"); }
+            catch (OperationCanceledException) { Check(cancelled.Calls==0,"cancelled but requested"); }
+            Console.WriteLine("PASS anonymous GET, limits, HTTP errors, offline, cancellation and timeout");
+            if (args.Length==1 && args[0]=="--live")
+            {
+                var current=GitHubReleases.LatestAsync("cli/cli",CancellationToken.None).GetAwaiter().GetResult();
+                Check(current.Major>0,"invalid version on GitHub");
+                Console.WriteLine("PASS live GitHub release response (public GitHub CLI test repository)");
+            }
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+}

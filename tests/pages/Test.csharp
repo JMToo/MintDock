@@ -1,0 +1,127 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using PokeCatchLauncher;
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+
+class CheckPages
+{
+    const string Site = "https://pokecatch-boxsync.pages.dev/";
+    static void Check(bool value, string what)
+    {
+        if (!value) throw new Exception(what);
+    }
+
+    sealed class Transport : HttpMessageHandler
+    {
+        internal int Calls;
+        internal string LastTag;
+        internal Func<HttpResponseMessage> Next;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken token)
+        {
+            Check(req.Method == HttpMethod.Get && req.RequestUri.AbsoluteUri == Site, "unexpected destination");
+            Check(req.Content == null && !req.Headers.Contains("X-PC-Dock") &&
+                !req.Headers.Contains("Cookie") && req.Headers.Authorization == null &&
+                req.Headers.Referrer == null, "unexpected data");
+            Interlocked.Increment(ref Calls);
+            LastTag = req.Headers.IfNoneMatch.ToString();
+            return Task.Run(Next);
+        }
+    }
+
+    static HttpResponseMessage Reply(string html, string type, HttpStatusCode status)
+    {
+        var r = new HttpResponseMessage(status);
+        r.Content = new StringContent(html, Encoding.UTF8, type);
+        r.Headers.ETag = new EntityTagHeaderValue("\"test-build\"");
+        return r;
+    }
+
+    static string Read(byte[] data)
+    {
+        using (var gz = new GZipStream(new MemoryStream(data), CompressionMode.Decompress))
+        using (var reader = new StreamReader(gz)) return reader.ReadToEnd();
+    }
+
+    static void Confirm(string text, string source)
+    {
+        Check(text.Contains("data-planner=\"" + source + "\""), "wrong source " + source);
+        Check(text.Contains("connect-src 'self'") && text.Contains("X-PC-Dock") &&
+            text.Contains("pcdock.revision.v1") && text.Contains("pokecatch.underground.profiles.v1") &&
+            !text.Contains("connect-src 'none'"), "missing bridge");
+    }
+
+    static int Main(string[] args)
+    {
+        try { Run(args); return 0; }
+        catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name + " " + ex.Message); return 1; }
+    }
+
+    static void Run(string[] args)
+    {
+        byte[] backup;
+        using (var resource = typeof(PlannerPages).Assembly.GetManifestResourceStream("DockPlanner.gz"))
+        using (var memory = new MemoryStream()) { resource.CopyTo(memory); backup = memory.ToArray(); }
+        var offline = Read(backup);
+        Confirm(offline, "offline");
+        // Recreate the static upstream input without requiring the planner build workspace.
+        string client;
+        using (var stream = typeof(PlannerPages).Assembly.GetManifestResourceStream("DockClient.js"))
+        using (var reader = new StreamReader(stream)) client = reader.ReadToEnd().Replace("\r\n","\n");
+        var html = offline.Replace("<script data-planner=\"offline\">","<script>")
+            .Replace("connect-src 'self'","connect-src 'none'")
+            .Replace("\n;" + client + "\n</script>","</script>");
+        Check(!html.Contains("X-PC-Dock"), "cannot recover static page fixture");
+        var handler = new Transport();
+        using (var pages = new PlannerPages(backup,handler))
+        {
+            handler.Next = () => { throw new HttpRequestException("offline"); };
+            Check(pages.GetPage() == backup, "cold offline");
+            handler.Next = () => Reply("temporary challenge", "text/html", HttpStatusCode.OK);
+            Check(pages.GetPage() == backup, "challenge");
+            handler.Next = () => Reply(html, "text/plain", HttpStatusCode.OK);
+            Check(pages.GetPage() == backup, "MIME");
+            handler.Next = () => Reply(html, "text/html", HttpStatusCode.Redirect);
+            Check(pages.GetPage() == backup, "redirect");
+            handler.Next = () => Reply(html, "text/html", HttpStatusCode.OK);
+            string first = Read(pages.GetPage());
+            Confirm(first, "online");
+            Check(String.IsNullOrEmpty(handler.LastTag), "unexpected conditional request");
+            handler.Next = () => Reply("", "text/html", HttpStatusCode.NotModified);
+            Check(first == Read(pages.GetPage()) && handler.LastTag == "\"test-build\"", "304 revalidation");
+            handler.Next = () => Reply(html.Replace("<title>", "<title>UPDATED "), "text/html", HttpStatusCode.OK);
+            Check(Read(pages.GetPage()).Contains("<title>UPDATED "), "new deployment");
+            handler.Next = () => Reply(html.Substring(0,html.Length-40), "text/html",HttpStatusCode.OK);
+            string cached = Read(pages.GetPage());
+            Confirm(cached, "cached");
+            Check(cached.Contains("<title>UPDATED "), "last good page");
+            handler.Next = () => { throw new TaskCanceledException(); };
+            Check(Read(pages.GetPage()) == cached, "cancellation");
+            Console.WriteLine("PASS offline, untrusted responses, correct origin, local adapter, ETag, new releases, last good version");
+        }
+        var slow = new Transport();
+        using (var hold = new ManualResetEventSlim())
+        using (var pages = new PlannerPages(backup,slow,200))
+        {
+            slow.Next = () => { hold.Wait(4000); return Reply("", "text/plain",HttpStatusCode.ServiceUnavailable); };
+            Check(pages.GetPage() == backup && pages.GetPage() == backup && slow.Calls == 1, "shared slow request");
+            hold.Set();
+        }
+        if (args.Length > 0 && args[0] == "--live")
+        {
+            using (var live = new PlannerPages(backup))
+            {
+                var content = Read(live.GetPage());
+                Confirm(content, "online");
+                Check(content.Contains("/*BS2*/"), "latest planner");
+                Console.WriteLine("PASS production site via the release executable");
+            }
+        }
+    }
+}

@@ -1,0 +1,193 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using PokeCatchLauncher;
+
+static class DockRelayTests
+{
+    const string A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const string Base = "http://127.0.0.1:48372", Prefix = Base + "/#pcdock=";
+    const string Start = "{\"format\":\"pc-box-1\",\"ownedOnly\":true,\"mons\":[";
+    const string Row = "{\"id\":70801,\"shiny\":false,\"source\":\"box\"}";
+    const string Sample = Start + Row + "]}";
+    const string Empty = "{\"revision\":\"\"}";
+    const string Origin = "Origin: " + Base + "\r\n";
+    static string root;
+
+    static void Check(bool ok)
+    {
+        if (!ok) throw new Exception("Test assertion failed.");
+    }
+
+    static void Throws<T>(Action action) where T : Exception
+    {
+        try { action(); } catch (T) { return; }
+        throw new Exception("Expected " + typeof(T).Name);
+    }
+
+    static string Request(string path, string key, string json, int expected, string host = "127.0.0.1:48372",
+        string origin = Origin, string type = "application/json", string extra = "", string method = "POST")
+    {
+        using (var socket = new TcpClient())
+        {
+            socket.Connect(IPAddress.Loopback,48372);
+            socket.ReceiveTimeout = 5000;
+            var stream = socket.GetStream();
+            string request = method + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\n" + origin +
+                (key == null ? "" : "X-PC-Dock: " + key + "\r\n") +
+                (json == null ? "" : "Content-Type: " + type + "\r\nContent-Length: " + Encoding.UTF8.GetByteCount(json) + "\r\n") +
+                extra + "\r\n" + json;
+            var payload = Encoding.UTF8.GetBytes(request);
+            stream.Write(payload,0,payload.Length);
+            var mem = new MemoryStream();
+            stream.CopyTo(mem);
+            byte[] raw = mem.ToArray();
+            string headers = Encoding.ASCII.GetString(raw);
+            int length = headers.IndexOf("\r\n\r\n", StringComparison.Ordinal) + 4;
+            Check(length > 3);
+            headers = headers.Substring(0, length);
+            if (!headers.StartsWith("HTTP/1.1 " + expected + " "))
+                throw new Exception("Unexpected HTTP status for " + path + ": " + headers.Substring(9,3));
+            Check(headers.Contains("Cache-Control: no-store") && headers.Contains("no-referrer") &&
+                !headers.ToLowerInvariant().Contains("access-control-") && headers.Contains("DENY"));
+            if (expected==204) Check(raw.Length==length);
+            if (headers.Contains("Content-Encoding: gzip"))
+                using (var gz = new GZipStream(new MemoryStream(raw,length,raw.Length-length),CompressionMode.Decompress))
+                using (var reader = new StreamReader(gz)) return reader.ReadToEnd();
+            return Encoding.UTF8.GetString(raw,length,raw.Length-length);
+        }
+    }
+
+    static string Cursor(string rev) { return "{\"revision\":\"" + rev + "\"}"; }
+
+    static void CanBind()
+    {
+        var test = new TcpListener(IPAddress.Loopback,48372) { ExclusiveAddressUse=true };
+        try { test.Start(); } finally { test.Stop(); }
+    }
+
+    static int Main(string[] args)
+    {
+        try { Run(args); return 0; }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("Dock test failed: " + ex.GetType().FullName);
+            Console.Error.WriteLine(ex.Message);
+            Console.Error.WriteLine(ex.StackTrace);
+            return 1;
+        }
+    }
+
+    static void Run(string[] args)
+    {
+        root = args[0];
+        string a,b,r;
+        var host = new PlannerHost(root);
+        using (host)
+        {
+            CanBind();
+            foreach (var bad in new[] { "../Profiles", "X", "A", "A:abc", null }) Throws<ArgumentException>(()=>host.Url(bad));
+            r = host.Publish(A,Sample);
+            CanBind();
+            Check(!Directory.Exists(Path.Combine(root,"Dock")));
+            var url = host.Url(A);
+            Check(url.StartsWith(Prefix) && host.Url(A)==url);
+            a = url.Substring(Prefix.Length);
+            b = host.Url(B).Substring(Prefix.Length);
+            Check(a.Length==64 && a!=b && a==File.ReadAllText(Path.Combine(root,"Dock",A,"key")));
+            Check(Request("/",null,null,200,origin:"",method:"GET")=="<title>fixture</title>");
+            Check(Request("/index.html",null,null,200,origin:"",method:"GET")=="<title>fixture</title>");
+            Request("/Dock/"+A+"/key",null,null,404,method:"GET");
+            Request("/",null,null,403,method:"GET",extra:"Sec-Fetch-Dest: iframe\r\n");
+            Request("/dock/poll",a,Empty,403,host:"localhost:48372");
+            Request("/dock/poll",a,Empty,403,origin:"");
+            Request("/dock/poll",a,Empty,403,origin:"Origin: https://example.invalid\r\n");
+            Request("/dock/poll",a,Empty,403,extra:"Sec-Fetch-Site: cross-site\r\n");
+            Request("/dock/poll",a,Empty,415,type:"text/plain");
+            Request("/dock/poll",null,Empty,403);
+            Request("/dock/poll",new string('x',64),Empty,403);
+            Request("/dock/poll",a,Empty,405,method:"OPTIONS");
+            Request("/dock/ack",a,Empty,400,extra:"X-PC-Dock: "+a+"\r\n");
+            Request("/dock/poll",a,Empty,400,extra:"Transfer-Encoding: chunked\r\n");
+            Request("/dock/poll",a,new string('X',513),413);
+            Request("/dock/ack",a,"{\"revision\":\"\",\"x\":1}",400);
+            Request("/dock/poll",a,"{\"revision\":\"\",\"revision\":\"a\"}",400);
+            Request("/dock/poll",a,"{\"revision\":1}",400);
+            Console.WriteLine("PASS lazy bind, persisted secrets, compressed resource, origin, methods and headers");
+
+            Request("/dock/poll",b,Empty,204);
+            Check(Request("/dock/poll",a,Empty,200)=="{\"revision\":\""+r+"\",\"box\":"+Sample+"}");
+            Request("/dock/poll",a,Cursor(r),204);
+            Request("/dock/ack",b,Cursor(r),204);
+            Check(!host.Acknowledged(A,r) && !host.Acknowledged(B,r));
+            Request("/dock/ack",a,Cursor(r),204);
+            Check(host.Acknowledged(A,r));
+            var previous = r;
+            r = host.Publish(A," { \"ownedOnly\":true, \"mons\": [ {\"source\":\"under\",\"shiny\":true,\"id\":1} ],\"format\":\"pc-box-1\"}");
+            Check(!host.Acknowledged(A,r) && !host.Acknowledged(A,previous));
+            Request("/dock/ack",a,Cursor(previous),204);
+            Check(!host.Acknowledged(A,r));
+            Check(Request("/dock/poll",a,Cursor(previous),200).Contains("\"source\":\"under\""));
+            var br = host.Publish(B,Sample.Replace("\"box\"","\"daycare\""));
+            Check(Request("/dock/poll",b,Cursor(r),200).Contains("\"source\":\"daycare\""));
+            Request("/dock/ack",b,Cursor(br),204);
+            Check(host.Acknowledged(B,br) && !host.Acknowledged(A,r));
+            Console.WriteLine("PASS channel isolation, revisions, stale and cross-account acknowledgements");
+
+            foreach(string item in new[] {null,"","{}",Sample+"{}",Start+"]}", Sample.Replace("pc-box-1","bad"),
+                Sample.Replace("true","false"),Sample.Replace("true","1"),Sample.Replace("\"box\"","\"other\""),
+                Sample.Replace("false","1"),Sample.Replace("false","\"true\""),Sample.Replace("70801","-1"),
+                Sample.Replace("70801","1e3"),Sample.Replace("70801","0"),Sample.Replace("70801","2147483648"),
+                Sample.Replace("70801","\"5\""),Sample.Replace("70801","1,\"id\":3"), Sample.Replace("70801","1,\"name\":\"x\""),
+                Sample.Replace("true","true,\"extra\":false"),Sample.Replace("true","true,\"ownedOnly\":true"),
+                Sample.Replace("false,","false,,"), Sample.Replace("false,","null,")})
+                Throws<InvalidDataException>(()=>host.Publish(A,item));
+            Check(Request("/dock/poll",a,Empty,200).Contains(r));
+            const string optional = ",\"expedition\":";
+            string projection = Convert.ToBase64String(Encoding.ASCII.GetBytes(
+                "{\"day\":\"2026-12-28\",\"at\":1798450000000,\"slots\":4,\"sent\":1,\"used\":[70801]," +
+                "\"busy\":[],\"blocked\":[],\"caves\":[[0,\"flooded\",0]],\"friendAt\":0,\"friends\":[],\"friendStatus\":\"missing\"}"))
+                .TrimEnd('=').Replace('+','-').Replace('/','_');
+            foreach (string code in new[] { projection, "e30", "-_8", new string('A',8192) })
+            {
+                string extended = Sample.Substring(0,Sample.Length-1) + optional + "\"" + code + "\"}";
+                string reversed = "{\"expedition\":\"" + code + "\"," + Sample.Substring(1);
+                r = host.Publish(A,reversed);
+                Check(Request("/dock/poll",a,Empty,200)=="{\"revision\":\""+r+"\",\"box\":"+extended+"}");
+            }
+            foreach (string invalid in new[] { "true","1","null","[]","{}", "\"\"", "\"e30=\"", "\"e31\"",
+                "\"A\"", "\"xx\"", "\"YQ==\"", "\"a b\"", "\"AAAA/+++\"", "\"abc.d\"", "\"abc\\u0030\"",
+                "\""+new string('A',8193)+"\"", "\""+new string('A',8196)+"\"", "\"e30\""+optional+"\"e30\"" })
+                Throws<InvalidDataException>(()=>host.Publish(A,Sample.Substring(0,Sample.Length-1)+optional+invalid+"}"));
+            Throws<InvalidDataException>(()=>host.Publish(A,Sample.Replace("70801","70801"+optional+"\"e30\"")));
+            Check(Request("/dock/poll",a,Empty,200).Contains(r));
+            Console.WriteLine("PASS optional expedition, old Box, bounded canonical base64url and rejected malformed data");
+            var sb=new StringBuilder(Start);
+            for (int i=0;i<20000;i++) { if(i>0)sb.Append(',');sb.Append(Row); }
+            host.Publish(B,sb.ToString()+"]}");
+            Check(Request("/dock/poll",b,Empty,200).Length>800000);
+            Throws<InvalidDataException>(()=>host.Publish(B,sb.ToString()+","+Row+"]}"));
+            Console.WriteLine("PASS strict Box validation, nonempty, 20000 accepted and 20001 rejected");
+            using(var slow=new TcpClient("127.0.0.1",48372))
+            {
+                slow.GetStream().WriteByte(71);
+                Request("/dock/poll",a,Cursor(r),204);
+                host.Dispose();
+            }
+        }
+        CanBind();
+        Throws<ObjectDisposedException>(()=>host.Url(A));
+        using(var second = new PlannerHost(root))
+        {
+            Check(second.Url(A)==Prefix+a);
+            Request("/dock/poll",a,Empty,204);
+            Check(!second.Acknowledged(A,r));
+        }
+        CanBind();
+        Console.WriteLine("PASS disposal with slow client, restart, no stored Box and immediate port reuse");
+    }
+}
