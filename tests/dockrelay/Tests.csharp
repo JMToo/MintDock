@@ -54,6 +54,9 @@ static class DockRelayTests
                 throw new Exception("Unexpected HTTP status for " + path + ": " + headers.Substring(9,3));
             Check(headers.Contains("Cache-Control: no-store") && headers.Contains("no-referrer") &&
                 !headers.ToLowerInvariant().Contains("access-control-") && headers.Contains("DENY"));
+            Check(headers.Contains("Content-Security-Policy: frame-ancestors 'none'; " +
+                "base-uri 'none'; object-src 'none'; form-action 'none'; default-src 'none'; " +
+                "script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; img-src https://cdn.jsdelivr.net; connect-src 'self'\r\n"));
             if (expected==204) Check(raw.Length==length);
             if (headers.Contains("Content-Encoding: gzip"))
                 using (var gz = new GZipStream(new MemoryStream(raw,length,raw.Length-length),CompressionMode.Decompress))
@@ -176,8 +179,14 @@ static class DockRelayTests
                 r = host.Publish(A,projected);
                 Check(Request("/dock/poll",a,Empty,200)=="{\"revision\":\""+r+"\",\"box\":"+projected+"}");
             }
-            string combined = Sample.Substring(0,Sample.Length-1)+optional+"\"e30\""+training+"\""+example+"\"}";
-            r = host.Publish(A,"{\"training\":\""+example+"\",\"expedition\":\"e30\","+Sample.Substring(1));
+            // End-to-end fields from projectTraining with a single synthetic R2 Lv.88 member.
+            string outing = encode("{\"at\":1798450000000,\"day\":\"2026-12-28\",\"slots\":1,\"caves\":null," +
+                "\"sent\":0,\"used\":[],\"loaned\":[],\"friendAt\":0,\"dexBonus\":0,\"can150\":false," +
+                "\"friendStatus\":\"missing\",\"busy\":[],\"blocked\":[],\"locked\":[],\"friends\":[]}");
+            string inventory = encode("[3,1798450000000,[0,0,0,0,0,0],[[70801,34,2,0]],[]," +
+                "[[],101,true,0,false,[null,null,null],null],[[88,125],[[0,0,0,136,334],[],[],[]]]]");
+            string combined = Sample.Substring(0,Sample.Length-1)+optional+"\""+outing+"\""+training+"\""+inventory+"\"}";
+            r = host.Publish(A,"{\"training\":\""+inventory+"\",\"expedition\":\""+outing+"\","+Sample.Substring(1));
             foreach (string invalid in new[] { "true","1","null","[]","{}", "\"\"", "\"e30=\"", "\"e31\"",
                 "\"A\"", "\"xx\"", "\"YQ==\"", "\"a b\"", "\"AAAA/+++\"", "\"abc.d\"", "\"abc\\u0030\"",
                 "\""+new string('A',1048577)+"\"", "\""+new string('A',1048580)+"\"",
@@ -187,9 +196,16 @@ static class DockRelayTests
             Throws<InvalidDataException>(()=>host.Publish(A,combined+new string(' ',2097152)));
             Check(Request("/dock/poll",a,Empty,200)=="{\"revision\":\""+r+"\",\"box\":"+combined+"}");
             Check(!Request("/dock/poll",b,Empty,200).Contains(training));
+            // Inventory only travels inside the versioned training field.
+            // The page checks the inner schema. The relay must not permit a
+            // new unbounded inventory or save field at either outer level.
+            string nested = ",\"inventory\":{\"gems\":[1],\"rare\":334}";
+            Throws<InvalidDataException>(()=>host.Publish(A,combined.Substring(0,combined.Length-1)+nested+"}"));
+            Throws<InvalidDataException>(()=>host.Publish(A,combined.Replace("70801","70801"+nested)));
+            Check(Request("/dock/poll",a,Empty,200)=="{\"revision\":\""+r+"\",\"box\":"+combined+"}");
             r = host.Publish(A,Sample);
             Check(Request("/dock/poll",a,Empty,200)=="{\"revision\":\""+r+"\",\"box\":"+Sample+"}");
-            Console.WriteLine("PASS optional training, canonical order, strict envelope, channel isolation and legacy replacement");
+            Console.WriteLine("PASS v3 inventory relay, canonical order, strict envelope, channel isolation and legacy replacement");
             var sb=new StringBuilder(Start);
             for (int i=0;i<20000;i++) { if(i>0)sb.Append(',');sb.Append(Row); }
             host.Publish(B,sb.ToString()+"]}");

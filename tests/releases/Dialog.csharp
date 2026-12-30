@@ -24,13 +24,13 @@ static class DialogTests
     }
     static void Check(bool yes,string message) { if (!yes) throw new Exception(message); }
     static void Press(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-    static void Snapshot(UpdateDialog dialog,string path)
+    static void Snapshot(Window dialog,string path)
     {
         var root=(FrameworkElement)dialog.Content;
         root.Measure(new Size(430,double.PositiveInfinity));
         var size=new Size(430,root.DesiredSize.Height);
         root.Arrange(new Rect(size));
-        Check(size.Height<540 && root.ActualWidth<=430,"dialog bounds "+size+" actual="+root.RenderSize+" check="+dialog.Auto.DesiredSize);
+        Check(size.Height<540 && root.ActualWidth<=430,"dialog bounds "+size+" actual="+root.RenderSize);
         if (String.IsNullOrEmpty(path)) return;
         var visual=new DrawingVisual();
         using (var ctx=visual.RenderOpen())
@@ -107,9 +107,51 @@ static class DialogTests
                 Check(u.Pinned && u.Repository==Repo,"embedded target locked");
                 var w=new UpdateDialog(null,u);
                 Check(w.Repo.IsReadOnly,"pinned field");
+                Check(LauncherUpdates.CheckInterval==TimeSpan.FromMinutes(30) && w.Auto.Content.ToString().Contains("30"),"timer and preference");
                 next=LauncherUpdates.Installed;
                 Press(w.Check);
                 Snapshot(w,shot("current"));
+            }
+            using (var u=new LauncherUpdates(dir,Repo,Fake))
+            {
+                next=new Version(2,12,0,0);
+                int count=0;
+                UpdateNotice notice=null;
+                u.Notify+=label=>{
+                    count++;
+                    notice?.Close();
+                    notice=new UpdateNotice(u.Repository,label);
+                };
+                u.CheckAsync(true,()=>false).Wait();
+                Check(count==0 && u.Available,"settings closed before manual result");
+                u.CheckAsync(false).Wait();
+                Check(count==1 && notice!=null && notice.Owner==null && !notice.ShowActivated &&
+                      notice.ShowInTaskbar && notice.WindowStartupLocation==WindowStartupLocation.CenterScreen,
+                      "independent tray popup");
+                Check(notice.Headline.Text.Contains("v2.12.0") && notice.Current.Text.Contains(LauncherUpdates.Label(LauncherUpdates.Installed)) &&
+                      (string)notice.Visit.ToolTip=="https://github.com/"+Repo+"/releases/latest","popup version and verified URL");
+                Snapshot(notice,shot("release-notice"));
+                bool replaced=false, dismissed=false;
+                notice.Closed+=(s,e)=>replaced=true;
+                u.CheckAsync(false).Wait();
+                Check(count==1 && !replaced,"no duplicate popup");
+                next=new Version(2,13,0,0);
+                u.CheckAsync(false).Wait();
+                Check(count==2 && replaced && notice.Headline.Text.Contains("v2.13.0"),"replace old notice");
+                notice.Closed+=(s,e)=>dismissed=true;
+                Press(notice.Dismiss);
+                u.CheckAsync(false).Wait();
+                Check(dismissed && count==2 && u.Available,"dismiss keeps badge without repeat");
+            }
+            using (var u=new LauncherUpdates(dir,Repo,Fake))
+            {
+                int count=0;
+                u.Notify+=s=>count++;
+                u.CheckAsync(false).Wait();
+                Check(count==0 && u.Available,"dismiss survives restart");
+                next=null;
+                u.CheckAsync(false).Wait();
+                Check(count==0 && u.Error!=null,"offline check is silent");
             }
             var wait=new TaskCompletionSource<Version>();
             using (var u=new LauncherUpdates(dir,Repo,(repo,token)=>{
@@ -123,7 +165,7 @@ static class DialogTests
                 u.Dispose();
                 Check(work.Wait(2000),"cancel on exit");
             }
-            Console.WriteLine("PASS packaged update dialog, offline, startup, notify-once, opt-out, persistence, repository override, concurrent checks, shutdown");
+            Console.WriteLine("PASS packaged update dialog, modeless popup, replacement, dismissal, offline, startup, notify-once, opt-out, persistence, repository override, concurrent checks, shutdown");
             return 0;
         }
         catch(Exception ex) {Console.Error.WriteLine(ex);return 1;}

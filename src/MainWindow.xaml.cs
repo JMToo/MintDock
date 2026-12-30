@@ -25,8 +25,9 @@ namespace PokeCatchLauncher
         private readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
         private readonly LauncherUpdates updates;
         private readonly Forms.ToolStripMenuItem updateMenu = new Forms.ToolStripMenuItem();
-        private readonly DispatcherTimer releaseTimer = new DispatcherTimer { Interval=TimeSpan.FromDays(1) };
+        private readonly DispatcherTimer releaseTimer = new DispatcherTimer { Interval=LauncherUpdates.CheckInterval };
         private UpdateDialog updateDialog;
+        private UpdateNotice updateNotice;
         private readonly System.Drawing.Icon trayIcon;
         private Session diagnostics;
         private DateTime testStarting;
@@ -57,8 +58,7 @@ namespace PokeCatchLauncher
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) ShowLauncher(); };
             tray.Visible = true;
             updates.Changed += RenderUpdates;
-            updates.Notify += version => tray.ShowBalloonTip(5000, "MintDock 有更新",
-                "发现 " + version + "，可从启动器右上角查看 GitHub 发布页。", Forms.ToolTipIcon.Info);
+            updates.Notify += ShowUpdateNotice;
             RenderUpdates();
             releaseTimer.Tick += async (s,e) => await updates.CheckAsync(false);
             ContentRendered += StartReleaseChecks;
@@ -90,11 +90,24 @@ namespace PokeCatchLauncher
 
         private void RenderUpdates()
         {
+            if (!updates.Available) updateNotice?.Close();
             string version=LauncherUpdates.Label(LauncherUpdates.Installed);
             string next=updates.Available ? "发现新版 " + LauncherUpdates.Label(updates.Latest) : null;
             UpdateLabel.Text=next ?? version + (updates.Checking ? "  ·  检查中" : "  ·  检查更新");
             VersionButton.Foreground=(Brush)FindResource(updates.Available?"Mint":"Text");
             updateMenu.Text=next ?? "检查更新";
+        }
+
+        private void ShowUpdateNotice(string version)
+        {
+            if (closed || exiting || Dispatcher.HasShutdownStarted) return;
+            // An open settings dialog will display the result of the same request.
+            if (updateDialog != null && !updateDialog.Dirty) return;
+            updateNotice?.Close();
+            var notice = new UpdateNotice(updates.Repository, version);
+            notice.Closed += (s,e) => { if (updateNotice == notice) updateNotice = null; };
+            updateNotice = notice;
+            notice.Show();
         }
 
         private void Updates_Click(object sender,RoutedEventArgs e) => OpenUpdates();
@@ -104,6 +117,7 @@ namespace PokeCatchLauncher
             if (updateDialog!=null) { updateDialog.Activate(); return; }
             if (!IsVisible) ShowLauncher();
             if (!IsEnabled) return;
+            updateNotice?.Close();
             updateDialog=new UpdateDialog(this,updates);
             try { updateDialog.ShowDialog(); }
             finally { updateDialog=null; }
@@ -147,6 +161,7 @@ namespace PokeCatchLauncher
             closed = true;
             Application.Current.SessionEnding -= SessionEnding;
             releaseTimer.Stop();
+            updateNotice?.Close();
             updates.Dispose();
             timer.Stop();
             foreach (var dock in docks.Values) if (!dock.Ended) dock.Close();

@@ -19,6 +19,7 @@ namespace PokeCatchLauncher
         private bool disposed;
 
         internal static readonly Version Installed = typeof(LauncherUpdates).Assembly.GetName().Version;
+        internal static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(30);
         internal static string Label(Version v) => "v" + v.ToString(v.Revision > 0 ? 4 : 3);
         internal string Repository { get; private set; }
         internal bool Pinned { get; }
@@ -102,7 +103,7 @@ namespace PokeCatchLauncher
         }
 
         // All callers run on the WPF dispatcher so a tray click shares any in-flight check.
-        internal async Task CheckAsync(bool manual)
+        internal async Task CheckAsync(bool manual, Func<bool> stillOpen = null)
         {
             if (disposed || Checking || Repository==null || (!manual && !Automatic)) return;
             Checking=true;
@@ -113,10 +114,12 @@ namespace PokeCatchLauncher
                 var found=await fetch(Repository,stop.Token);
                 if (disposed) return;
                 Latest=found;
-                if (Available && announced!=Label(Latest))
+                // Closing settings while a manual request is in flight must not swallow a future reminder.
+                if (Available && announced!=Label(Latest) && (!manual || stillOpen == null || stillOpen()))
                 {
-                    announced=Label(Latest);
-                    if (!manual) Notify?.Invoke(announced);
+                    var label=Label(Latest);
+                    if (!manual) Notify?.Invoke(label);
+                    announced=label;
                     try { Save(Repository,Automatic,announced); }
                     catch (InvalidOperationException) { /* Keep one reminder per session if read-only. */ }
                 }

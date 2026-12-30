@@ -14,7 +14,9 @@ class CheckPages
 {
     const string Site = "https://pokecatch-boxsync.pages.dev/";
     static readonly bool Training = typeof(PlannerPages).Assembly.GetName().Version >= new Version(1,7,0);
-    static readonly string[] Required = typeof(PlannerPages).Assembly.GetName().Version >= new Version(1,8,0)
+    static readonly string[] Required = typeof(PlannerPages).Assembly.GetName().Version >= new Version(1,9,0)
+        ? new[] { "function profileSync(", "function decodeTraining(", "function huntRoster(", "function decodeInventory(" }
+        : typeof(PlannerPages).Assembly.GetName().Version >= new Version(1,8,0)
         ? new[] { "function profileSync(", "function decodeTraining(", "function huntRoster(" }
         : new[] { "function profileSync(", "function decodeTraining(" };
     static void Check(bool value, string what)
@@ -172,7 +174,7 @@ class CheckPages
             {
                 var content = Read(live.GetPage());
                 Confirm(content, "online");
-                Check(content.Contains("/*BS5*/"), "latest planner");
+                Check(content.Contains("/*BS6*/"), "latest planner");
                 Console.WriteLine("PASS production site via the release executable");
             }
         }

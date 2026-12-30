@@ -7,6 +7,7 @@ namespace PokeCatchLauncher
     public partial class UpdateDialog : Window
     {
         private readonly LauncherUpdates updates;
+        private bool closed;
 
         internal UpdateDialog(Window owner,LauncherUpdates updates)
         {
@@ -14,22 +15,23 @@ namespace PokeCatchLauncher
             Owner=owner;
             Repo.Text=updates.Repository??"";
             Repo.IsReadOnly=updates.Pinned;
+            Auto.Content=$"启动时及每 {LauncherUpdates.CheckInterval.TotalMinutes:0} 分钟检查一次，发现新版时弹窗";
             Auto.IsChecked=updates.Automatic;
             if (updates.Pinned) RepoHint.Text="发布者已在此版本中指定更新仓库。";
             this.updates=updates;
             CurrentVersion.Text="当前版本  "+LauncherUpdates.Label(LauncherUpdates.Installed);
             SourceInitialized+=(s,e)=>MainWindow.DarkTitle(this);
             updates.Changed+=Render;
-            Closed+=(s,e)=>updates.Changed-=Render;
+            Closed+=(s,e)=>{ closed=true; updates.Changed-=Render; };
             Loaded+=async(s,e)=>
             {
                 if (updates.Repository==null) Repo.Focus();
-                else if (!updates.Available) await updates.CheckAsync(true);
+                else if (!updates.Available) await updates.CheckAsync(true,()=>!closed);
             };
             Render();
         }
 
-        private bool Dirty => Repo.Text.Trim()!=(updates.Repository??"") || Auto.IsChecked!=updates.Automatic;
+        internal bool Dirty => Repo.Text.Trim()!=(updates.Repository??"") || Auto.IsChecked!=updates.Automatic;
         private void Edited(object sender,RoutedEventArgs e)
         {
             if (updates!=null) Render();
@@ -78,7 +80,7 @@ namespace PokeCatchLauncher
                     updates.Configure(Repo.Text,Auto.IsChecked==true);
                     Repo.Text=updates.Repository??"";
                 }
-                await updates.CheckAsync(true);
+                await updates.CheckAsync(true,()=>!closed);
             }
             catch (InvalidOperationException ex) { ShowProblem(ex.Message); }
         }

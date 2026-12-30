@@ -25,7 +25,7 @@
     </Border>
     <TextBlock x:Name="RepoHint" Text="粘贴仓库网址，或输入「用户名/仓库名」。" TextWrapping="Wrap"
                FontSize="12" Foreground="{StaticResource Sub}" Margin="0,7,0,0"/>
-    <CheckBox x:Name="Auto" Content="启动时自动检查，常驻期间每 24 小时检查一次" Click="Edited"
+    <CheckBox x:Name="Auto" Click="Edited"
               Margin="0,15,0,0" Foreground="{StaticResource Text}" VerticalContentAlignment="Center" FontSize="13" Cursor="Hand"/>
    </StackPanel>
   </Border>
