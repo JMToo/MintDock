@@ -29,6 +29,10 @@ class CheckFavorite
             using (var hash = SHA256.Create())
                 Require(BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "") ==
                     "D0969E3E0E8F605702E21C77DCDB59A03FA38664725D3F1692E0115E813A6DD1", "v1.9.0 script drift");
+            using (var stream = typeof(DockExport).Assembly.GetManifestResourceStream("DockBookmark.v191.txt"))
+            using (var hash = SHA256.Create())
+                Require(BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "") ==
+                    "B3AD063D2BE31817AF9680D8834676249086E2C9DD8F4B09ADD496BC5B13D0DE", "v1.9.1 script drift");
             Test("DockBookmark.v1.txt");
             Test("DockBookmark.v152.txt");
             Test("DockBookmark.v160.txt");
@@ -36,6 +40,7 @@ class CheckFavorite
             Test("DockBookmark.v171.txt");
             Test("DockBookmark.v180.txt");
             Test("DockBookmark.v190.txt");
+            Test("DockBookmark.v191.txt");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
@@ -52,8 +57,9 @@ class CheckFavorite
             string old = Read(resource,id);
             string next = DockExport.Bookmark(id), profile = Path.Combine(folder,"Default");
             string file = Path.Combine(profile,"Bookmarks");
-            bool v190 = resource == "DockBookmark.v190.txt";
+            bool v190 = resource == "DockBookmark.v190.txt" || resource == "DockBookmark.v191.txt";
             Require(next != old && next.Contains("dexBonus") && next.Contains("pokecatch-cloud-friends") &&
+                    next.Contains("projectPredictions") && next.Contains("wildsp") && !old.Contains("projectPredictions") &&
                     next.Contains("projectTraining") && next.Contains("training") &&
                     next.Contains("teamSets") && next.Contains("autoSwitch") && next.Contains("gems") &&
                     old.Contains("gems") == v190 && old.Contains("teamSets") == (resource == "DockBookmark.v180.txt" || v190) &&

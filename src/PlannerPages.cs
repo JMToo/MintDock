@@ -127,6 +127,7 @@ namespace PokeCatchLauncher
                 html.IndexOf("function decodeTraining(", script, end-script, StringComparison.Ordinal) < 0 ||
                 html.IndexOf("function decodeInventory(", script, end-script, StringComparison.Ordinal) < 0 ||
                 html.IndexOf("function decodeLoanLevel(", script, end-script, StringComparison.Ordinal) < 0 ||
+                html.IndexOf("function decodeWildProjection(", script, end-script, StringComparison.Ordinal) < 0 ||
                 html.IndexOf("function huntRoster(", script, end-script, StringComparison.Ordinal) < 0 ||
                 !html.Contains("function makeProfile(") || !html.Contains("render();"))
                 throw new InvalidDataException("配队页与启动器不兼容。");

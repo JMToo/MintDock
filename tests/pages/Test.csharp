@@ -13,12 +13,15 @@ using PokeCatchLauncher;
 class CheckPages
 {
     const string Site = "https://pokecatch-boxsync.pages.dev/";
-    static readonly bool Training = typeof(PlannerPages).Assembly.GetName().Version >= new Version(1,7,0);
-    static readonly string[] Required = typeof(PlannerPages).Assembly.GetName().Version >= new Version(1,9,1)
+    static readonly Version Loader = typeof(PlannerPages).Assembly.GetName().Version;
+    static readonly bool Training = Loader >= new Version(1,7,0);
+    static readonly string[] Required = Loader >= new Version(1,9,2)
+        ? new[] { "function profileSync(", "function decodeTraining(", "function huntRoster(", "function decodeInventory(", "function decodeLoanLevel(", "function decodeWildProjection(" }
+        : Loader >= new Version(1,9,1)
         ? new[] { "function profileSync(", "function decodeTraining(", "function huntRoster(", "function decodeInventory(", "function decodeLoanLevel(" }
-        : typeof(PlannerPages).Assembly.GetName().Version >= new Version(1,9,0)
+        : Loader >= new Version(1,9,0)
         ? new[] { "function profileSync(", "function decodeTraining(", "function huntRoster(", "function decodeInventory(" }
-        : typeof(PlannerPages).Assembly.GetName().Version >= new Version(1,8,0)
+        : Loader >= new Version(1,8,0)
         ? new[] { "function profileSync(", "function decodeTraining(", "function huntRoster(" }
         : new[] { "function profileSync(", "function decodeTraining(" };
     static void Check(bool value, string what)
