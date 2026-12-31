@@ -108,7 +108,7 @@ namespace PokeCatchLauncher
         // This is a fixed, first-party, single-file site. Reject redirects,
         // error/challenge HTML, incomplete downloads and incompatible layouts.
         // Use the embedded page while the deployment cache still serves a
-        // version that cannot read the inventory-aware training payload.
+        // version that cannot read the levels in borrowed member records.
         // The relay's second CSP remains in force independently of this page.
         private Snapshot Prepare(string html, EntityTagHeaderValue tag)
         {
@@ -126,6 +126,7 @@ namespace PokeCatchLauncher
                 html.IndexOf("function profileSync(", script, end-script, StringComparison.Ordinal) < 0 ||
                 html.IndexOf("function decodeTraining(", script, end-script, StringComparison.Ordinal) < 0 ||
                 html.IndexOf("function decodeInventory(", script, end-script, StringComparison.Ordinal) < 0 ||
+                html.IndexOf("function decodeLoanLevel(", script, end-script, StringComparison.Ordinal) < 0 ||
                 html.IndexOf("function huntRoster(", script, end-script, StringComparison.Ordinal) < 0 ||
                 !html.Contains("function makeProfile(") || !html.Contains("render();"))
                 throw new InvalidDataException("配队页与启动器不兼容。");

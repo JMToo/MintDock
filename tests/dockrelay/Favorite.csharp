@@ -25,12 +25,17 @@ class CheckFavorite
             using (var hash = SHA256.Create())
                 Require(BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "") ==
                     "95CB7D83DEC5279B5C191FF4C31F9B24B502B394AF8CD65A22C630EEFCD569A8", "v1.8.0 script drift");
+            using (var stream = typeof(DockExport).Assembly.GetManifestResourceStream("DockBookmark.v190.txt"))
+            using (var hash = SHA256.Create())
+                Require(BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "") ==
+                    "D0969E3E0E8F605702E21C77DCDB59A03FA38664725D3F1692E0115E813A6DD1", "v1.9.0 script drift");
             Test("DockBookmark.v1.txt");
             Test("DockBookmark.v152.txt");
             Test("DockBookmark.v160.txt");
             Test("DockBookmark.v170.txt");
             Test("DockBookmark.v171.txt");
             Test("DockBookmark.v180.txt");
+            Test("DockBookmark.v190.txt");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
@@ -47,12 +52,13 @@ class CheckFavorite
             string old = Read(resource,id);
             string next = DockExport.Bookmark(id), profile = Path.Combine(folder,"Default");
             string file = Path.Combine(profile,"Bookmarks");
+            bool v190 = resource == "DockBookmark.v190.txt";
             Require(next != old && next.Contains("dexBonus") && next.Contains("pokecatch-cloud-friends") &&
                     next.Contains("projectTraining") && next.Contains("training") &&
                     next.Contains("teamSets") && next.Contains("autoSwitch") && next.Contains("gems") &&
-                    !old.Contains("gems") && old.Contains("teamSets") == (resource == "DockBookmark.v180.txt") &&
+                    old.Contains("gems") == v190 && old.Contains("teamSets") == (resource == "DockBookmark.v180.txt" || v190) &&
                     old.Contains("projectTraining") == (resource == "DockBookmark.v170.txt" || resource == "DockBookmark.v171.txt" ||
-                        resource == "DockBookmark.v180.txt") &&
+                        resource == "DockBookmark.v180.txt" || v190) &&
                     old.Contains("dexBonus") == (resource != "DockBookmark.v1.txt" && resource != "DockBookmark.v152.txt"),
                     "missing release bookmarks");
             DockExport.Prepare(folder,id,next);
