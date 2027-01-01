@@ -46,9 +46,88 @@ class CheckFavorite
             Test("DockBookmark.v190.txt");
             Test("DockBookmark.v191.txt");
             Test("DockBookmark.v192.txt");
+            TestRepair();
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+    }
+
+    static void TestRepair()
+    {
+        string id = Guid.NewGuid().ToString("N"), other = Guid.NewGuid().ToString("N");
+        string folder = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id));
+        if (Directory.Exists(folder)) throw new IOException("Fixture must be new.");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string profile = Directory.CreateDirectory(Path.Combine(folder,"Default")).FullName;
+            string file = Path.Combine(profile,"Bookmarks");
+            string url = DockExport.Bookmark(id), card = DockExport.CardBookmark(id);
+            var js = new JavaScriptSerializer();
+            Func<int> backups = () => Directory.GetFiles(profile,"Bookmarks.before-pcbox-*.bak").Length;
+            Func<string,DockExport.FavoriteState> inspect = expected => DockExport.Inspect(folder,id,expected);
+            Require(inspect(url)==DockExport.FavoriteState.Missing && !File.Exists(file), "inspection created missing file");
+            DockExport.Repair(folder,id,url);
+            Require(inspect(url)==DockExport.FavoriteState.Ready && inspect(card)==DockExport.FavoriteState.Outdated &&
+                    backups()==0, "fresh repair or card mismatch");
+
+            string start = "{\"roots\":{\"bookmark_bar\":{\"children\":[", end = "]}}}";
+            string nested = js.Serialize(new { type="folder", name="Escaped \"},] \\", children=new object[] {
+                new { type="url", id="8", name="a,b", url="https://example.org/" },
+                new { type="folder", name="nested", children=new object[0] } } });
+            string last = "{ \"id\" : \"19\", \"type\":\"url\", \"name\":\"last\", \"url\":\"https://example.net\" }";
+            string absent = start+nested+","+last+end;
+            File.WriteAllText(file,absent);
+            Require(inspect(url)==DockExport.FavoriteState.Missing && File.ReadAllText(file)==absent, "wrong account bar");
+            DockExport.Repair(folder,id,url);
+            Require(inspect(url)==DockExport.FavoriteState.Ready && File.ReadAllText(file).EndsWith(","+nested+","+last+end) &&
+                    File.ReadAllText(Directory.GetFiles(profile,"Bookmarks.before-pcbox-*.bak").Single())==absent,
+                    "missing entry not prepended or backup changed");
+            Func<string,string> entry = script => js.Serialize(new {
+                id="13", type="url", name=DockExport.Label(id), url=script,
+                guid="de184219-3fce-4a2d-b1ab-f3e0f7073365", date_added="11538000000"
+            });
+            foreach (string script in new[] { url, Read("DockBookmark.v192.txt",id), card })
+            {
+                string trailing = script==url ? ","+last : "";
+                string sample = start+nested+","+entry(script)+trailing+end;
+                File.WriteAllText(file,sample);
+                int count = backups();
+                Require(inspect(url)==(script==url ? DockExport.FavoriteState.Ready : DockExport.FavoriteState.Outdated)
+                        && File.ReadAllText(file)==sample && backups()==count, "inspection mutated favorite");
+                DockExport.Repair(folder,id,url);
+                string moved = File.ReadAllText(file);
+                Require(moved==start+entry(url)+","+nested+trailing+end && inspect(url)==DockExport.FavoriteState.Ready &&
+                        backups()==count+1 && Directory.GetFiles(profile,"Bookmarks.before-pcbox-*.bak")
+                            .Any(path=>File.ReadAllText(path)==sample), "repair reorder, migration or backup");
+                DockExport.Repair(folder,id,url);
+                Require(File.ReadAllText(file)==moved && backups()==count+1, "repair not idempotent");
+            }
+            int before = backups();
+            foreach (string bad in new[] { entry(url)+","+entry(url), entry(url+"edited"), entry(DockExport.Bookmark(other)) })
+            {
+                string sample = start+bad+end;
+                File.WriteAllText(file,sample);
+                Require(inspect(url)==DockExport.FavoriteState.Conflict, "conflict not detected");
+                bool rejected=false;
+                try { DockExport.Repair(folder,id,url); } catch (InvalidDataException) { rejected=true; }
+                Require(rejected && File.ReadAllText(file)==sample && backups()==before, "repair overwrote a conflict");
+            }
+            File.WriteAllText(file,absent);
+            bool mismatch=false;
+            try { DockExport.Repair(folder,other,DockExport.Bookmark(other)); }
+            catch (InvalidOperationException) { mismatch=true; }
+            Require(mismatch && File.ReadAllText(file)==absent && backups()==before, "wrong account directory");
+            File.WriteAllText(file,"{");
+            Require(inspect(url)==DockExport.FavoriteState.Unavailable && File.ReadAllText(file)=="{" &&
+                    backups()==before, "malformed collection");
+            Console.WriteLine("PASS read-only inspection, missing entry, first position, escaped nested folders, migration, conflicts and account isolation.");
+        }
+        finally
+        {
+            if (Path.GetFileName(folder)==id && Directory.GetParent(folder).FullName.TrimEnd('\\')==
+                AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\')) Directory.Delete(folder,true);
+        }
     }
 
     static void Test(string resource)

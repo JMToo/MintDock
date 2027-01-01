@@ -12,7 +12,6 @@ namespace PokeCatchLauncher
     internal static class DockInvoke
     {
         private const string WrongPage = "无法确认当前游戏页。请在该窗口选中游戏标签，退出地址栏编辑后再试。";
-        private const string Missing = "未找到此账号的同步书签。请先加宽窗口，或将「PC Box」移到收藏栏最左侧。若书签缺失，请保存游戏，关闭此账号的专用 Edge 后从启动器重开。";
         private const string Duplicate = "收藏栏上有多个同名同步书签。请核对「PC Box」收藏项，保留此账号的原版书签。";
         private const string Unavailable = "Edge 暂时无法调用同步书签。请在普通游戏窗口显示收藏栏后重试。";
         private const string Stale = "Edge 窗口或控件已变化，请确认对应入口仍在运行后重试。";
@@ -153,14 +152,15 @@ namespace PokeCatchLauncher
 
             private AutomationElement FindFavorite(string label, out AutomationElement bar)
             {
-                Require(!string.IsNullOrWhiteSpace(label), Missing);
-                bar = Child(top, "BookmarkBarView", Unavailable);
+                Require(!string.IsNullOrWhiteSpace(label), Unavailable);
+                bar = Child(top, "BookmarkBarView", Unavailable, true);
+                if (bar == null) return null;
                 Require(bar.Current.ControlType == ControlType.ToolBar, Unavailable);
                 // Edge may expose different items in the same bar as ListItem or Button.
                 // Count all direct, exact-name matches before checking the accessible role.
                 var hits = Children(bar).Where(c => c.Current.ClassName == "BookmarkButton" &&
                     c.Current.Name == label).Take(2).ToList();
-                Require(hits.Count > 0, Missing);
+                if (hits.Count == 0) return null;
                 Require(hits.Count == 1, Duplicate);
                 var target = hits[0];
                 var role = target.Current.ControlType;
@@ -168,10 +168,15 @@ namespace PokeCatchLauncher
                 return target;
             }
 
-            internal void Click(string label)
+            internal bool Click(string label)
             {
                 AutomationElement bar;
                 var target = FindFavorite(label, out bar);
+                if (target == null)
+                {
+                    CheckPage();
+                    return false;
+                }
                 object action;
                 Require(target.TryGetCurrentPattern(InvokePattern.Pattern, out action), Unavailable);
                 CheckPage();
@@ -179,6 +184,7 @@ namespace PokeCatchLauncher
                     target.Current.ProcessId == pid && target.Current.Name == label &&
                     Automation.Compare(walker.GetParent(target), bar) && Native.BelongsTo(window, pid), Stale);
                 ((InvokePattern)action).Invoke();
+                return true;
             }
         }
 
@@ -188,12 +194,24 @@ namespace PokeCatchLauncher
             catch (Exception) { return false; }
         }
 
-        internal static void Invoke(IntPtr window, int pid, string label, string expectedOrigin)
+        // Only a missing native item can be retried. Never repeat an Invoke,
+        // including one which threw after Edge might have dispatched it.
+        internal static bool TryInvoke(IntPtr window, int pid, string label, string expectedOrigin, CancellationToken stop)
         {
-            try { new BrowserFrame(window, pid, expectedOrigin).Click(label); }
+            try
+            {
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    if (attempt != 0) stop.WaitHandle.WaitOne(300);
+                    stop.ThrowIfCancellationRequested();
+                    if (new BrowserFrame(window, pid, expectedOrigin).Click(label)) return true;
+                }
+                return false;
+            }
+            catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                if (ex is InvalidOperationException && (ex.Message == WrongPage || ex.Message == Missing ||
+                if (ex is InvalidOperationException && (ex.Message == WrongPage ||
                     ex.Message == Duplicate || ex.Message == Unavailable || ex.Message == Stale))
                     throw;
                 throw new InvalidOperationException(Stale);

@@ -319,6 +319,13 @@ namespace PokeCatchLauncher
                 bool keep = row.Keep;
                 var all = await Task.Run(browser.Scan);
                 if (closed) return;
+                if (all.TryGetValue(id, out var closing) && !closing.Visible)
+                {
+                    // Closing the last window doesn't synchronously exit the browser.
+                    await Task.Delay(750);
+                    all = await Task.Run(browser.Scan);
+                    if (closed) return;
+                }
                 if (all.TryGetValue(id, out var instance))
                 {
                     if (instance.Visible) { instance.Activate(); return; }
@@ -329,9 +336,14 @@ namespace PokeCatchLauncher
                 string url = planner.Url(id);
                 browser.Launch(id, keep, url, folder =>
                 {
-                    if (instance == null) DockExport.Prepare(folder,id,row.Account.PublicCard ? DockExport.CardBookmark(id) : DockExport.Bookmark(id));
-                    else if (!System.IO.File.Exists(System.IO.Path.Combine(folder,"Default","Bookmarks")))
-                        throw new InvalidOperationException("请等此账号的 Edge 进程退出后再打开，以便安装同步书签。");
+                    var expected = row.Account.PublicCard ? DockExport.CardBookmark(id) : DockExport.Bookmark(id);
+                    if (instance == null) DockExport.Prepare(folder,id,expected);
+                    else
+                    {
+                        var status = DockExport.Inspect(folder,id,expected);
+                        if (status != DockExport.FavoriteState.Ready)
+                            throw new InvalidOperationException("此账号的 Edge 仍在后台，暂时无法更新收藏栏。" + DockExport.Guidance(status));
+                    }
                 });
             }
             catch (Exception ex)
@@ -441,6 +453,7 @@ namespace PokeCatchLauncher
             var row = (Row)button.DataContext;
             var menu = MakeMenu(button);
             MenuItemFor(menu, "重命名", () => Edit(row));
+            MenuItemFor(menu, "修复同步书签", () => RepairBookmark(row), !row.Busy && !bulk);
             MenuItemFor(menu, row.Account.PublicCard ? "关闭公开名片同步" : "开启公开名片同步",
                 () => TogglePublicCard(row), !row.Running && !row.Busy && !row.Unavailable && !bulk);
             MenuItemFor(menu, "重新打开助手页面", () =>
@@ -452,6 +465,34 @@ namespace PokeCatchLauncher
             MenuItemFor(menu, "关闭此账号窗口", () => CloseGame(row), row.Running && !row.Busy);
             MenuItemFor(menu, "归档账号", () => Archive(row), !row.Running && !row.Busy && !row.Unavailable);
             menu.IsOpen = true;
+        }
+
+        private void RepairBookmark(Row row)
+        {
+            if (row.Busy || bulk) return;
+            var id = row.Account.Id;
+            try
+            {
+                var folder = store.Folder(row.Account);
+                if (!System.IO.Directory.Exists(folder))
+                    throw new InvalidOperationException("找不到此账号的专用目录。请核对账号，首次使用时请从启动器打开游戏。");
+                if (row.Running || browser.Scan().ContainsKey(id))
+                    throw new InvalidOperationException("这个账号的专用 Edge 仍在运行。请先保存游戏，关闭该账号的所有窗口，等后台进程退出后再修复。无需退出日常使用的 Edge。");
+                if (row.Unavailable)
+                    throw new InvalidOperationException("无法确认账号状态，请稍后再试。");
+                if (!Confirm("将「" + row.Name + "」的 PC Box 同步书签补到收藏栏最左侧？\n只调整本账号的同步书签，写入前会备份已有收藏夹。")) return;
+                Browser.CheckFolder(store.Root);
+                Browser.CheckFolder(store.Browsers);
+                var expected = row.Account.PublicCard ? DockExport.CardBookmark(id) : DockExport.Bookmark(id);
+                if (row.Busy || bulk || row.Unavailable || browser.Scan().ContainsKey(id))
+                    throw new InvalidOperationException("账号状态已变化，请完全退出该账号的专用 Edge 后重试。");
+                DockExport.Repair(folder,id,expected);
+                if (DockExport.Inspect(folder,id,expected) != DockExport.FavoriteState.Ready)
+                    throw new InvalidOperationException("未能核实修复结果，请检查该账号的收藏栏。");
+                MessageBox.Show(this, "已确认 PC Box 在此账号收藏栏首位。请从启动器打开游戏，再点「同步数据」。",
+                    "MintDock", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex) { Warn(ex.GetBaseException().Message); }
         }
 
         private void TogglePublicCard(Row row)

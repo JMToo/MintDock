@@ -41,6 +41,7 @@ namespace PokeCatchLauncher
         readonly PlannerHost host;
         readonly Browser browser;
         readonly string id,folder,origin;
+        readonly bool publicCard;
         readonly Action home;
         readonly int pid;
         readonly ToolTip notice = new ToolTip {Placement=PlacementMode.Right, StaysOpen=true, IsHitTestVisible=false};
@@ -63,11 +64,14 @@ namespace PokeCatchLauncher
             this.home = home;
             this.origin = origin;
             id = row.Account.Id;
+            publicCard = row.Account.PublicCard;
             pid = row.Current.Pid;
             Target = target;
             InitializeComponent();
             DataContext = row;
             Title = "训练家助手 · " + row.Name;
+            ToolTipService.SetShowOnDisabled(Sync,true);
+            ToolTipService.SetShowOnDisabled(Small,true);
             State("待同步","选中游戏分页，同步收藏、养成进度和派遣等数据","同\n步","Sub");
             hideNotice.Tick += (s,e) => { notice.IsOpen=false; hideNotice.Stop(); };
             timer.Interval = TimeSpan.FromMilliseconds(40);
@@ -178,7 +182,7 @@ namespace PokeCatchLauncher
             Status.Foreground=(Brush)FindResource(color);
             Small.Background=(Brush)FindResource(color=="Sub"?"Mint":color);
             SmallLabel.Text=small;
-            Status.ToolTip=Small.ToolTip=detail;
+            Status.ToolTip=Small.ToolTip=Sync.ToolTip=detail;
             notice.IsOpen=false;
             hideNotice.Stop();
             if (show && IsVisible) Notice(compact ? Small : Sync,detail);
@@ -225,7 +229,14 @@ namespace PokeCatchLauncher
             State("读取中","正在核对游戏分页与导出文件","读\n取","Sub");
             try
             {
-                var result = await Task.Run(()=>DockExport.Sync(host,folder,id,Target,pid,origin,stop.Token));
+                var manual = new Progress<string>(message =>
+                {
+                    if (Ended || !busy) return;
+                    checkingDownload=true;
+                    State("点书签",message,"手\n动","Amber",true);
+                    hideNotice.Interval=TimeSpan.FromSeconds(12);
+                });
+                var result = await Task.Run(()=>DockExport.Sync(host,folder,id,Target,pid,origin,stop.Token,publicCard,manual));
                 if (Ended) return;
                 pending=result;
                 delayed=false;
@@ -237,7 +248,7 @@ namespace PokeCatchLauncher
             {
                 if (!Ended) State("请重试",ex.GetBaseException().Message,"重\n试","Amber",true);
             }
-            finally { busy=false; if (!Ended) SetActions(true); }
+            finally { busy=false; hideNotice.Interval=TimeSpan.FromSeconds(5); if (!Ended) SetActions(true); }
         }
     }
 }
