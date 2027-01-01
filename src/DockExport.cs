@@ -46,13 +46,16 @@ namespace PokeCatchLauncher
         static bool Released(string id, string url)
         {
             return url == Bookmark(id) || url == CardBookmark(id) ||
-                new[] { "v192", "v191", "v190", "v180", "v171", "v170", "v160", "v152", "v1" }
+                new[] { "v194.card", "v194", "v192", "v191", "v190", "v180", "v171", "v170", "v160", "v152", "v1" }
                     .Any(version => url == ReadFavorite(id, "DockBookmark." + version + ".txt"));
         }
 
         // Read-only, also safe while Edge is running. Never create an empty profile on a read.
         internal static FavoriteState Inspect(string folder, string id, string expected)
+            => Inspect(folder,id,expected,out _);
+        static FavoriteState Inspect(string folder, string id, string expected, out bool behind)
         {
+            behind = false;
             if (!Guid.TryParseExact(id, "N", out var account) || string.IsNullOrEmpty(folder) ||
                 Path.GetFileName(folder) != account.ToString("N") || string.IsNullOrEmpty(expected))
                 return FavoriteState.Unavailable;
@@ -64,12 +67,17 @@ namespace PokeCatchLauncher
                 Browser.CheckFolder(profile);
                 if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0 ||
                     new FileInfo(file).Length > 16 * 1024 * 1024) return FavoriteState.Unavailable;
-                var hits = Bar(ReadObject(Utf8.GetString(File.ReadAllBytes(file)).TrimStart('\uFEFF')))
+                var bar = Bar(ReadObject(Utf8.GetString(File.ReadAllBytes(file)).TrimStart('\uFEFF')));
+                var hits = bar
                     .OfType<Map>().Where(entry => (Get(entry,"name") as string) == Label(id)).Take(2).ToArray();
                 if (hits.Length == 0) return FavoriteState.Missing;
                 if (hits.Length != 1 || (Get(hits[0],"type") as string) != "url") return FavoriteState.Conflict;
                 var actual = Get(hits[0],"url") as string;
-                if (actual == expected) return FavoriteState.Ready;
+                if (actual == expected)
+                {
+                    behind = !ReferenceEquals(bar[0],hits[0]);
+                    return FavoriteState.Ready;
+                }
                 return Released(id,actual) ? FavoriteState.Outdated : FavoriteState.Conflict;
             }
             catch (FileNotFoundException) { return FavoriteState.Missing; }
@@ -87,6 +95,25 @@ namespace PokeCatchLauncher
             return reason + "请保存游戏，完全退出该账号的专用 Edge，再到启动器的账号菜单「…」选择「修复同步书签」。";
         }
 
+        // Only a known missing, old or obstructed favorite warrants a repair prompt.
+        // A failed download, stale tab, duplicate or untrusted script is not a repair.
+        internal sealed class FavoriteIssue : InvalidOperationException
+        {
+            internal FavoriteIssue(string text) : base(text) {}
+        }
+        internal static FavoriteIssue RepairIssue(string folder, string id, string expected)
+        {
+            var status = Inspect(folder,id,expected,out var behind);
+            return RepairIssue(status, behind);
+        }
+        static FavoriteIssue RepairIssue(FavoriteState status, bool obscured)
+        {
+            if (status == FavoriteState.Missing) return new FavoriteIssue("收藏栏里没有此账号的 PC Box 书签。");
+            if (status == FavoriteState.Outdated) return new FavoriteIssue("PC Box 书签版本或名片设置与当前账号不符。");
+            if (status == FavoriteState.Ready && obscured)
+                return new FavoriteIssue("本次未能自动点到 PC Box，也未收到手动导出。书签排在其他收藏后面，可能被折叠。");
+            return null;
+        }
         static void CheckForSync(string folder, string id, string expected, CancellationToken stop)
         {
             // Edge can briefly hold or replace this file while saving a favorite.
@@ -99,6 +126,8 @@ namespace PokeCatchLauncher
             }
             if (status == FavoriteState.Unavailable)
                 throw new IOException("暂时读不到此账号的收藏夹，请稍后重试。若持续失败，请保存游戏并退出该账号的专用 Edge，再从账号菜单「…」修复同步书签。");
+            var issue = RepairIssue(status,false);
+            if (issue != null) throw issue;
             if (status != FavoriteState.Ready) throw new InvalidOperationException(Guidance(status));
         }
 
@@ -139,7 +168,15 @@ namespace PokeCatchLauncher
         // favorites verbatim. Never change Preferences, sync settings, or Edge's own .bak.
         internal static void Prepare(string folder, string id, string url) => PrepareCore(folder,id,url,false);
         internal static void Repair(string folder, string id, string url) => PrepareCore(folder,id,url,true);
-        static void PrepareCore(string folder, string id, string url, bool first)
+        internal static void RepairClosed(string folder, string id, string url, Func<bool> blocked)
+        {
+            if (blocked == null || blocked())
+                throw new InvalidOperationException("请先保存游戏，手动关闭这个账号的专用 Edge，等后台进程退出后再修复。");
+            PrepareCore(folder,id,url,true,blocked);
+            if (Inspect(folder,id,url,out var behind) != FavoriteState.Ready || behind)
+                throw new InvalidOperationException("未能核实修复结果，请检查该账号的收藏栏。");
+        }
+        static void PrepareCore(string folder, string id, string url, bool first, Func<bool> blocked = null)
         {
             if (!String.Equals(Path.GetFileName(folder), Guid.ParseExact(id,"N").ToString("N"), StringComparison.Ordinal))
                 throw new InvalidOperationException("账号目录不匹配。");
@@ -197,6 +234,8 @@ namespace PokeCatchLauncher
             try
             {
                 File.WriteAllText(temp,next,Utf8);
+                if (blocked != null && blocked())
+                    throw new InvalidOperationException("账号状态已变化，未修改收藏栏。请完全退出该账号的专用 Edge 后重试。");
                 if (!exists) File.Move(temp,file);
                 else
                 {
@@ -291,7 +330,14 @@ namespace PokeCatchLauncher
                 stop.WaitHandle.WaitOne(120);
             }
             if (manual)
-                throw new IOException("未收到手动导出的文件。请检查下载提示。找不到 PC Box 时，保存游戏并完全退出该账号的专用 Edge，再到账号菜单「…」选择「修复同步书签」。");
+            {
+                stop.ThrowIfCancellationRequested();
+                if (!DockInvoke.IsGame(window,pid,origin))
+                    throw new InvalidOperationException("请回到对应游戏页重新同步。");
+                var issue = RepairIssue(folder,id,expected);
+                if (issue != null) throw issue;
+                throw new IOException("未收到手动导出的文件。请检查下载提示，或在游戏页按 Ctrl+Shift+B 显示收藏栏，再点一次 PC Box。");
+            }
             throw new IOException("未收到新文件。请确认游戏已存档，查看 Edge 的下载提示。如果连续同步被拦截，请核对官网的「自动下载多个文件」权限后重试。");
         }
     }

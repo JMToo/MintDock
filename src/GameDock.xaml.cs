@@ -43,6 +43,7 @@ namespace PokeCatchLauncher
         readonly string id,folder,origin;
         readonly bool publicCard;
         readonly Action home;
+        internal Action<string> OfferRepair { get; set; }
         readonly int pid;
         readonly ToolTip notice = new ToolTip {Placement=PlacementMode.Right, StaysOpen=true, IsHitTestVisible=false};
         readonly DispatcherTimer hideNotice = new DispatcherTimer {Interval=TimeSpan.FromSeconds(5)};
@@ -243,6 +244,12 @@ namespace PokeCatchLauncher
                 published=DateTime.UtcNow;
                 State("导入中","已读取数据，等待助手页面保存","导\n入","Sub");
                 Follow();
+            }
+            catch(DockExport.FavoriteIssue ex)
+            {
+                if (Ended) return;
+                State("请重试",ex.Message + " 可从账号菜单「…」修复同步书签。","重\n试","Amber",OfferRepair == null);
+                OfferRepair?.Invoke(ex.Message);
             }
             catch(Exception ex)
             {

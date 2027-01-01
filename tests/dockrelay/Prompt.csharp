@@ -1,0 +1,68 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using PokeCatchLauncher;
+
+// Load launcher resources as a library. No App.Run, MainWindow, browser or tray.
+internal class PromptTest
+{
+    static void Check(bool state,string text) { if (!state) throw new Exception(text); }
+    [STAThread] static int Main(string[] args)
+    {
+        try {
+            var app=new App();
+            app.InitializeComponent();
+            string id=Guid.NewGuid().ToString("N");
+            string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id);
+            string profile=Directory.CreateDirectory(Path.Combine(folder,"Default")).FullName;
+            string file=Path.Combine(profile,"Bookmarks");
+            var url=DockExport.Bookmark(id);
+            int calls=0;
+            bool running=true;
+            var issue=DockExport.RepairIssue(folder,id,url);
+            Check(issue!=null,"missing favorite not recognized");
+            var dialog=new BookmarkRepairDialog(null,"合成账号",issue.Message,delegate {
+                calls++;
+                DockExport.RepairClosed(folder,id,url,()=>running);
+                return true;
+            });
+            Check(!dialog.IsVisible && calls==0 && !File.Exists(file),"unsolicited change");
+            Check(dialog.Repair.Content.ToString()=="修复同步书签","button");
+            dialog.Repair.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(calls==1 && !File.Exists(file) && dialog.Result.Text.Contains("手动关闭") && dialog.Repair.IsEnabled,"busy guard");
+            int scans=0;
+            bool rejected=false;
+            try { DockExport.RepairClosed(folder,id,url,()=>++scans==2); }
+            catch(InvalidOperationException) { rejected=true; }
+            Check(rejected && !File.Exists(file) && !Directory.EnumerateFiles(profile).Any(),"late busy guard");
+            running=false;
+            dialog.Repair.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(calls==2 && File.Exists(file) && dialog.Result.Text.Contains("首位") && !dialog.Repair.IsEnabled,"repair completion");
+            Check(DockExport.Inspect(folder,id,url)==DockExport.FavoriteState.Ready,"wrong script");
+            dialog.Repair.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(calls==2 && Directory.GetFiles(profile).Length==1,"repeat click");
+            Console.WriteLine("PASS WPF prompt binding, no write on open, busy and late-busy refusal, explicit repair, repeat click");
+            if (args.Length != 0)
+            using (var relay=new PlannerHost(folder))
+            {
+                foreach(string suffix in new[]{"-old",""})
+                {
+                    string standard=File.ReadAllText(Path.Combine(args[0],"wire"+suffix+".json"));
+                    string card=File.ReadAllText(Path.Combine(args[0],"wire"+suffix+"-card.json"));
+                    relay.AllowCard(id,false);
+                    Check(relay.Publish(id,standard).Length==32,"plain receipt");
+                    rejected=false;
+                    try { relay.Publish(id,card); } catch(InvalidDataException) { rejected=true; }
+                    Check(rejected,"card without opt-in");
+                    relay.AllowCard(id,true);
+                    Check(relay.Publish(id,card).Length==32,"card receipt");
+                }
+                Console.WriteLine("PASS legacy and extended PC Box through compiled Publisher with opt-in enforced");
+            }
+            return 0;
+        }
+        catch(Exception ex) { Console.WriteLine(ex.ToString()); return 1; }
+    }
+}

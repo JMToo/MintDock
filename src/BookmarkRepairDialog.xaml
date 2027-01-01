@@ -1,0 +1,28 @@
+<Window x:Class="PokeCatchLauncher.BookmarkRepairDialog"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="MintDock · 同步书签" Style="{StaticResource Base}"
+ WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False" Width="450" SizeToContent="Height">
+ <StackPanel Margin="24" KeyboardNavigation.TabNavigation="Cycle">
+  <TextBlock x:Name="Header" FontSize="20" FontWeight="SemiBold" Text="未能使用同步书签"/>
+  <TextBlock x:Name="Account" Foreground="{StaticResource Mint}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+  <StackPanel x:Name="Steps">
+   <TextBlock x:Name="Reason" Margin="0,16,0,12" TextWrapping="Wrap" LineHeight="22"/>
+   <Border Padding="14,12" Background="#263048" CornerRadius="10">
+    <TextBlock TextWrapping="Wrap" LineHeight="23">
+     <Run FontWeight="SemiBold" Foreground="{StaticResource Amber}">请先保存游戏，手动关闭这个账号的所有专用 Edge 窗口。</Run>
+     <LineBreak/>日常使用的 Edge 可以保持打开。
+    </TextBlock>
+   </Border>
+   <TextBlock TextWrapping="Wrap" Margin="0,12,0,0" LineHeight="22" Foreground="{StaticResource Sub}">
+    修复会将该账号的 <Run Foreground="{StaticResource Mint}" FontWeight="SemiBold">PC Box 放在收藏栏首位</Run>，缺失时补上，版本过旧时更新。修改前会备份已有收藏夹。遇到重名或手动编辑过的书签会停止。
+   </TextBlock>
+  </StackPanel>
+  <TextBlock x:Name="Result" Foreground="{StaticResource Amber}" Visibility="Collapsed" TextWrapping="Wrap"
+             Margin="0,13,0,0" LineHeight="22" AutomationProperties.LiveSetting="Polite"/>
+  <StackPanel Margin="0,20,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
+   <Button x:Name="Dismiss" Content="稍后再说" IsCancel="True" Style="{StaticResource Quiet}"/>
+   <Button x:Name="Repair" Content="修复同步书签" Click="Repair_Click" Style="{StaticResource Primary}" Margin="8,0,0,0"/>
+  </StackPanel>
+ </StackPanel>
+</Window>

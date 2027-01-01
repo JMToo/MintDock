@@ -217,6 +217,7 @@ namespace PokeCatchLauncher
             {
                 planner.Url(id);
                 var dock = new GameDock(row,current.Windows[0],planner,browser,ShowLauncher);
+                dock.OfferRepair = message => OfferBookmarkRepair(row,message);
                 try { dock.Attach(); docks.Add(id,dock); }
                 catch { if (!dock.Ended) dock.Close(); throw; }
             }
@@ -467,32 +468,50 @@ namespace PokeCatchLauncher
             menu.IsOpen = true;
         }
 
-        private void RepairBookmark(Row row)
+        private BookmarkRepairDialog repairDialog;
+        private void OfferBookmarkRepair(Row row, string message)
         {
-            if (row.Busy || bulk) return;
-            var id = row.Account.Id;
+            if (closed || exiting || repairDialog != null || !rows.Contains(row) || !IsEnabled) return;
+            // The game window can close during the prompt. Own it from the launcher.
             try
             {
-                var folder = store.Folder(row.Account);
-                if (!System.IO.Directory.Exists(folder))
-                    throw new InvalidOperationException("找不到此账号的专用目录。请核对账号，首次使用时请从启动器打开游戏。");
-                if (row.Running || browser.Scan().ContainsKey(id))
-                    throw new InvalidOperationException("这个账号的专用 Edge 仍在运行。请先保存游戏，关闭该账号的所有窗口，等后台进程退出后再修复。无需退出日常使用的 Edge。");
-                if (row.Unavailable)
-                    throw new InvalidOperationException("无法确认账号状态，请稍后再试。");
-                if (!Confirm("将「" + row.Name + "」的 PC Box 同步书签补到收藏栏最左侧？\n只调整本账号的同步书签，写入前会备份已有收藏夹。")) return;
-                Browser.CheckFolder(store.Root);
-                Browser.CheckFolder(store.Browsers);
-                var expected = row.Account.PublicCard ? DockExport.CardBookmark(id) : DockExport.Bookmark(id);
-                if (row.Busy || bulk || row.Unavailable || browser.Scan().ContainsKey(id))
-                    throw new InvalidOperationException("账号状态已变化，请完全退出该账号的专用 Edge 后重试。");
-                DockExport.Repair(folder,id,expected);
-                if (DockExport.Inspect(folder,id,expected) != DockExport.FavoriteState.Ready)
-                    throw new InvalidOperationException("未能核实修复结果，请检查该账号的收藏栏。");
+                ShowLauncher();
+                repairDialog = new BookmarkRepairDialog(this,row.Name,message,() => ApplyBookmarkRepair(row,false));
+                repairDialog.ShowDialog();
+            }
+            catch (Exception ex) { if (!closed && !exiting) Warn(ex.GetBaseException().Message); }
+            finally { repairDialog = null; }
+        }
+        private void RepairBookmark(Row row)
+        {
+            try
+            {
+                if (!ApplyBookmarkRepair(row,true)) return;
                 MessageBox.Show(this, "已确认 PC Box 在此账号收藏栏首位。请从启动器打开游戏，再点「同步数据」。",
                     "MintDock", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex) { Warn(ex.GetBaseException().Message); }
+        }
+        private bool ApplyBookmarkRepair(Row row, bool ask)
+        {
+            if (closed || exiting || !rows.Contains(row) || row.Busy || bulk)
+                throw new InvalidOperationException("账号状态已变化，请稍后重试。");
+            var id = row.Account.Id;
+            var folder = store.Folder(row.Account);
+            if (!System.IO.Directory.Exists(folder))
+                throw new InvalidOperationException("找不到此账号的专用目录。请核对账号，首次使用时请从启动器打开游戏。");
+            if (browser.Scan().ContainsKey(id))
+                throw new InvalidOperationException("这个账号的专用 Edge 仍在运行。请先保存游戏，关闭该账号的所有窗口，等后台进程退出后再修复。无需退出日常使用的 Edge。");
+            if (row.Unavailable)
+                throw new InvalidOperationException("无法确认账号状态，请稍后再试。");
+            if (ask && !Confirm("将「" + row.Name + "」的 PC Box 同步书签补到收藏栏首位？\n只调整本账号的同步书签，写入前会备份已有收藏夹。")) return false;
+            Browser.CheckFolder(store.Root);
+            Browser.CheckFolder(store.Browsers);
+            var expected = row.Account.PublicCard ? DockExport.CardBookmark(id) : DockExport.Bookmark(id);
+            DockExport.RepairClosed(folder,id,expected,() =>
+                closed || exiting || !rows.Contains(row) || row.Busy || bulk ||
+                row.Unavailable || browser.Scan().ContainsKey(id));
+            return true;
         }
 
         private void TogglePublicCard(Row row)

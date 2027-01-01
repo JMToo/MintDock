@@ -56,7 +56,7 @@ static class DockRelayTests
                 !headers.ToLowerInvariant().Contains("access-control-") && headers.Contains("DENY"));
             Check(headers.Contains("Content-Security-Policy: frame-ancestors 'none'; " +
                 "base-uri 'none'; object-src 'none'; form-action 'none'; default-src 'none'; " +
-                "script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; img-src https://cdn.jsdelivr.net; connect-src 'self'\r\n"));
+                "script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; img-src data:; connect-src 'self'\r\n"));
             if (expected==204) Check(raw.Length==length);
             if (headers.Contains("Content-Encoding: gzip"))
                 using (var gz = new GZipStream(new MemoryStream(raw,length,raw.Length-length),CompressionMode.Decompress))

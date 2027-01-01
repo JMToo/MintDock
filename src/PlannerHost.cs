@@ -366,7 +366,7 @@ namespace PokeCatchLauncher
                 "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nCross-Origin-Resource-Policy: same-origin\r\n" +
                 "Cross-Origin-Opener-Policy: same-origin\r\nContent-Security-Policy: frame-ancestors 'none'; " +
                 "base-uri 'none'; object-src 'none'; form-action 'none'; default-src 'none'; " +
-                "script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; img-src https://cdn.jsdelivr.net; connect-src 'self'\r\n";
+                "script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; img-src data:; connect-src 'self'\r\n";
             if (body != null)
             {
                 head += "Content-Length: " + body.Length.ToString(CultureInfo.InvariantCulture) + "\r\n" +
