@@ -49,6 +49,9 @@ namespace PokeCatchLauncher
         readonly DispatcherTimer hideNotice = new DispatcherTimer {Interval=TimeSpan.FromSeconds(5)};
         internal readonly IntPtr Target;
         internal bool Ended { get; private set; }
+        internal static bool PausedForUpdate { get; set; }
+        internal bool HasTransfer => !Ended && (busy || opening ||
+            (pending!=null && !host.Acknowledged(id,pending.Revision)));
         IntPtr own;
         bool compact,busy,checkingDownload,opening;
         static bool hasWindowDpi = true;
@@ -222,6 +225,7 @@ namespace PokeCatchLauncher
         internal async Task SyncNow()
         {
             if (busy || opening || Ended) return;
+            if (PausedForUpdate) { State("更新中","启动器更新后即可同步。","更\n新","Amber",true); return; }
             busy=true;
             checkingDownload=false;
             started=DateTime.UtcNow;

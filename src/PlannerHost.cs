@@ -87,6 +87,18 @@ namespace PokeCatchLauncher
             return revision;
         }
 
+        // A sidebar can be recreated while the tab is still acknowledging an import.
+        internal bool HasUnacknowledged
+        {
+            get
+            {
+                lock(gate)
+                    foreach(var channel in channels.Values)
+                        if(channel.Response!=null && !channel.Ack) return true;
+                return false;
+            }
+        }
+
         internal bool Acknowledged(string id, string revision)
         {
             lock (gate)

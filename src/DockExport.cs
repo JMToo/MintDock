@@ -18,8 +18,10 @@ namespace PokeCatchLauncher
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         internal static string Tag(string id) => Guid.ParseExact(id, "N").ToString("N").Substring(0, 16);
         internal static string Label(string id) => "PC Box " + Tag(id);
-        internal static string Bookmark(string id) => ReadFavorite(id, "DockBookmark.txt");
-        internal static string CardBookmark(string id) => ReadFavorite(id, "DockBookmark.card.txt");
+        internal static string Bookmark(string id) => BookmarkUpdates.Template(false)?.Replace("DOCKTAG", Tag(id))
+            ?? ReadFavorite(id, "DockBookmark.txt");
+        internal static string CardBookmark(string id) => BookmarkUpdates.Template(true)?.Replace("DOCKTAG", Tag(id))
+            ?? ReadFavorite(id, "DockBookmark.card.txt");
         static string ReadFavorite(string id, string resource)
         {
             using (var stream = typeof(DockExport).Assembly.GetManifestResourceStream(resource))
@@ -45,9 +47,10 @@ namespace PokeCatchLauncher
 
         static bool Released(string id, string url)
         {
-            return url == Bookmark(id) || url == CardBookmark(id) ||
-                new[] { "v194.card", "v194", "v192", "v191", "v190", "v180", "v171", "v170", "v160", "v152", "v1" }
-                    .Any(version => url == ReadFavorite(id, "DockBookmark." + version + ".txt"));
+            return url != null && (url == ReadFavorite(id, "DockBookmark.txt") || url == ReadFavorite(id, "DockBookmark.card.txt") ||
+                new[] { "v195.card", "v195", "v194.card", "v194", "v192", "v191", "v190", "v180", "v171", "v170", "v160", "v152", "v1" }
+                    .Any(version => url == ReadFavorite(id, "DockBookmark." + version + ".txt")) ||
+                BookmarkUpdates.Recognizes(Tag(id), url));
         }
 
         // Read-only, also safe while Edge is running. Never create an empty profile on a read.
@@ -167,6 +170,11 @@ namespace PokeCatchLauncher
         // Called only while the launcher-owned user data directory is closed. Keep all existing
         // favorites verbatim. Never change Preferences, sync settings, or Edge's own .bak.
         internal static void Prepare(string folder, string id, string url) => PrepareCore(folder,id,url,false);
+        internal static void Prepare(string folder, string id, string url, Func<bool> blocked)
+        {
+            if (blocked == null) throw new ArgumentNullException(nameof(blocked));
+            PrepareCore(folder,id,url,false,blocked);
+        }
         internal static void Repair(string folder, string id, string url) => PrepareCore(folder,id,url,true);
         internal static void RepairClosed(string folder, string id, string url, Func<bool> blocked)
         {
@@ -181,6 +189,8 @@ namespace PokeCatchLauncher
             if (!String.Equals(Path.GetFileName(folder), Guid.ParseExact(id,"N").ToString("N"), StringComparison.Ordinal))
                 throw new InvalidOperationException("账号目录不匹配。");
             Browser.CheckFolder(folder);
+            if (blocked != null && !Directory.Exists(Path.Combine(folder,"Default")) && blocked())
+                throw new InvalidOperationException("该账号的专用 Edge 仍在运行，未修改收藏栏。");
             string profile = Directory.CreateDirectory(Path.Combine(folder, "Default")).FullName;
             Browser.CheckFolder(profile);
             string file = Path.Combine(profile,"Bookmarks");
@@ -204,7 +214,7 @@ namespace PokeCatchLauncher
                     ? Get(matches[0],"url") as string : null;
                 int index = Array.IndexOf(items,matches[0]);
                 if (legacy == url && legacy != null && (!first || index == 0)) return;
-                if (legacy == null || (legacy != url && ((url != Bookmark(id) && url != CardBookmark(id)) || !Released(id,legacy))))
+                if (legacy == null || (legacy != url && !Released(id,legacy)))
                     throw new InvalidDataException("同步书签重名或已被编辑。请核对专用 Edge 的「" + Label(id) + "」书签。");
                 var hits = Regex.Matches(text, @"""url""\s*:\s*(?<value>""(?:\\.|[^""\\])*"")")
                     .Cast<Match>().Select(m => m.Groups["value"])
@@ -230,6 +240,10 @@ namespace PokeCatchLauncher
                 (first && (Get(check[0] as Map,"name") as string) != Label(id)) ||
                 check.OfType<Map>().Count(m=>(Get(m,"name") as string)==Label(id) && (Get(m,"url") as string)==url)!=1)
                 throw new InvalidDataException("创建同步书签失败。");
+            if (url != Bookmark(id) && url != CardBookmark(id))
+                throw new InvalidDataException("同步组件版本或账号已变化。请重新打开该账号。");
+            if (blocked != null && blocked())
+                throw new InvalidOperationException("该账号的专用 Edge 仍在运行，未修改收藏栏。");
             string temp = file + ".pc-" + Guid.NewGuid().ToString("N");
             try
             {

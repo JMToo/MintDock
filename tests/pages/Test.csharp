@@ -183,7 +183,7 @@ class CheckPages
             {
                 var content = Read(live.GetPage());
                 Confirm(content, "online");
-                Check(content.Contains(Loader >= new Version(1,9,5) ? "/*BS11*/" : Loader >= new Version(1,9,3) ? "/*BS10*/" : "/*BS6*/"), "latest planner");
+                Check(content.Contains(Loader >= new Version(1,9,6) ? "/*BS12*/" : Loader >= new Version(1,9,5) ? "/*BS11*/" : Loader >= new Version(1,9,3) ? "/*BS10*/" : "/*BS6*/"), "latest planner");
                 Console.WriteLine("PASS production site via the release executable");
             }
         }

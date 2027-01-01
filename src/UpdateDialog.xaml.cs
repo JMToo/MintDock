@@ -9,7 +9,7 @@ namespace PokeCatchLauncher
         private readonly LauncherUpdates updates;
         private bool closed;
 
-        internal UpdateDialog(Window owner,LauncherUpdates updates)
+        internal UpdateDialog(Window owner,LauncherUpdates updates,bool install=false)
         {
             InitializeComponent();
             Owner=owner;
@@ -19,6 +19,8 @@ namespace PokeCatchLauncher
             Auto.IsChecked=updates.Automatic;
             if (updates.Pinned) RepoHint.Text="发布者已在此版本中指定更新仓库。";
             this.updates=updates;
+            if(updates.Signed) RepoHint.Text="优先从 Cloudflare 检查和下载，失败后尝试 GitHub。更新包须通过签名校验。";
+            Closing+=(s,e)=>{if(updates.Installing&&!updates.Restarting&&!Dispatcher.HasShutdownStarted)e.Cancel=true;};
             CurrentVersion.Text="当前版本  "+LauncherUpdates.Label(LauncherUpdates.Installed);
             SourceInitialized+=(s,e)=>MainWindow.DarkTitle(this);
             updates.Changed+=Render;
@@ -26,6 +28,7 @@ namespace PokeCatchLauncher
             Loaded+=async(s,e)=>
             {
                 if (updates.Repository==null) Repo.Focus();
+                else if (install && updates.Available) await updates.InstallAsync();
                 else if (!updates.Available) await updates.CheckAsync(true,()=>!closed);
             };
             Render();
@@ -49,6 +52,23 @@ namespace PokeCatchLauncher
             Check.Content=updates.Checking?"检查中…":Dirty?(empty?"保存设置":"保存并检查"):"检查更新";
             Visit.Visibility=!Dirty && updates.Available ? Visibility.Visible : Visibility.Collapsed;
             Visit.ToolTip=GitHubReleases.ReleaseUrl(updates.Repository);
+            if(updates.Signed)
+            {
+                bool busy=updates.Checking||updates.Installing;
+                CurrentVersion.Text="当前 "+LauncherUpdates.Label(LauncherUpdates.Installed)+"  ·  同步组件 r"+updates.LocalRevision;
+                Check.IsEnabled=Auto.IsEnabled=!busy;
+                Visit.Visibility=!Dirty && updates.Available ? Visibility.Visible : Visibility.Collapsed;
+                Visit.Content=updates.ActionLabel;
+                Visit.ToolTip="下载并验证更新包";
+                Visit.IsEnabled=!busy;
+                Headline.Text=updates.Installing?"正在更新":updates.Checking?"正在检查更新…":updates.Available?updates.UpdateLabel:
+                    updates.Error!=null?"检查未完成":updates.Progress!=null?"更新完成":"启动器更新";
+                Detail.Text=updates.Progress??(updates.Available?
+                  updates.Description+"\n"+(updates.ApplicationAvailable?"更新完成后自动重启启动器。游戏窗口会保留。":"关闭对应账号的专用 Edge 后，下次启动游戏时应用新书签。"):
+                  updates.Latest!=null && updates.Error==null?"启动器和同步组件均为最新版本。":"发现新版会提醒你，确认后再下载。");
+                ShowProblem(Dirty?null:updates.Error);
+                return;
+            }
             ShowProblem(Dirty?null:updates.Error);
             Headline.Text="启动器更新";
             Detail.Text="只检查 GitHub 正式版。你可以自行决定何时下载和更换启动器。";
@@ -84,8 +104,9 @@ namespace PokeCatchLauncher
             }
             catch (InvalidOperationException ex) { ShowProblem(ex.Message); }
         }
-        private void Visit_Click(object sender,RoutedEventArgs e)
+        private async void Visit_Click(object sender,RoutedEventArgs e)
         {
+            if(updates.Signed && !Dirty){ await updates.InstallAsync(); return; }
             var link=GitHubReleases.ReleaseUrl(updates.Repository);
             if (Dirty || link==null || !updates.Available) return;
             try { using (Process.Start(new ProcessStartInfo(link) {UseShellExecute=true})) { } }

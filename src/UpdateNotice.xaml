@@ -15,7 +15,7 @@
     <TextBlock x:Name="Current" FontSize="13" Foreground="{StaticResource Sub}" Margin="0,4,0,0" TextWrapping="Wrap"/>
    </StackPanel>
   </Grid>
-  <TextBlock Margin="0,18,0,0" TextWrapping="Wrap" LineHeight="22" Foreground="#D6DCF3"
+  <TextBlock x:Name="Description" Margin="0,18,0,0" TextWrapping="Wrap" LineHeight="22" Foreground="#D6DCF3"
              Text="可以继续游戏，稍后从托盘查看更新。更换版本前，请等待数据同步完成，再从托盘退出旧版。"/>
   <TextBlock x:Name="Problem" Foreground="{StaticResource Amber}" Visibility="Collapsed" TextWrapping="Wrap"
              Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"/>

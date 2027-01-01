@@ -7,7 +7,10 @@
     <RootNamespace>PokeCatchLauncher</RootNamespace>
     <AssemblyName>PokeCatchLauncher</AssemblyName>
     <Product>MintDock</Product>
-    <Version>1.9.5</Version>
+    <Version>1.9.6</Version>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+    <PathMap>$(MSBuildProjectDirectory)=/_/MintDock/src</PathMap>
     <ApplicationIcon>Launcher.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Prefer32Bit>false</Prefer32Bit>
@@ -19,6 +22,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DockCheck"/>
+    <InternalsVisibleTo Include="LauncherTests"/>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(UpdateRepository)' != ''">
       <_Parameter1>UpdateRepository</_Parameter1>
       <_Parameter2>$(UpdateRepository)</_Parameter2>
@@ -39,6 +43,8 @@
     <EmbeddedResource Include="DockAssets\DockPlanner.gz" LogicalName="DockPlanner.gz" />
     <EmbeddedResource Include="DockAssets\DockClient.js" LogicalName="DockClient.js" />
     <EmbeddedResource Include="DockAssets\DockBookmark.txt" LogicalName="DockBookmark.txt" />
+    <EmbeddedResource Include="DockAssets\DockBookmark.v195.txt" LogicalName="DockBookmark.v195.txt" />
+    <EmbeddedResource Include="DockAssets\DockBookmark.v195.card.txt" LogicalName="DockBookmark.v195.card.txt" />
     <EmbeddedResource Include="DockAssets\DockBookmark.v194.txt" LogicalName="DockBookmark.v194.txt" />
     <EmbeddedResource Include="DockAssets\DockBookmark.v1.txt" LogicalName="DockBookmark.v1.txt" />
     <EmbeddedResource Include="DockAssets\DockBookmark.v152.txt" LogicalName="DockBookmark.v152.txt" />

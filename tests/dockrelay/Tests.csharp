@@ -95,6 +95,7 @@ static class DockRelayTests
             CanBind();
             foreach (var bad in new[] { "../Profiles", "X", "A", "A:abc", null }) Throws<ArgumentException>(()=>host.Url(bad));
             r = host.Publish(A,Sample);
+            Check(host.HasUnacknowledged);
             CanBind();
             Check(!Directory.Exists(Path.Combine(root,"Dock")));
             var url = host.Url(A);
@@ -129,6 +130,7 @@ static class DockRelayTests
             Check(!host.Acknowledged(A,r) && !host.Acknowledged(B,r));
             Request("/dock/ack",a,Cursor(r),204);
             Check(host.Acknowledged(A,r));
+            Check(!host.HasUnacknowledged);
             var previous = r;
             r = host.Publish(A," { \"ownedOnly\":true, \"mons\": [ {\"source\":\"under\",\"shiny\":true,\"id\":1} ],\"format\":\"pc-box-1\"}");
             Check(!host.Acknowledged(A,r) && !host.Acknowledged(A,previous));
@@ -139,6 +141,7 @@ static class DockRelayTests
             Check(Request("/dock/poll",b,Cursor(r),200).Contains("\"source\":\"daycare\""));
             Request("/dock/ack",b,Cursor(br),204);
             Check(host.Acknowledged(B,br) && !host.Acknowledged(A,r));
+            Check(host.HasUnacknowledged);
             Console.WriteLine("PASS channel isolation, revisions, stale and cross-account acknowledgements");
 
             foreach(string item in new[] {null,"","{}",Sample+"{}",Start+"]}", Sample.Replace("pc-box-1","bad"),

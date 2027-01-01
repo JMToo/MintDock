@@ -10,8 +10,12 @@ namespace PokeCatchLauncher
     // Tests use disposable profiles and synthetic command lines. No browser is started or scanned.
     internal static class Program
     {
-        private static int Main()
+        private static int Main(string[] args)
         {
+            if(args.Length==2 && (args[0]=="--signed" || args[0]=="--live-signed"))
+            {
+                SignedFeedTests.Run(args[1],args[0]=="--live-signed");return 0;
+            }
             var project = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
             while (project != null && !File.Exists(Path.Combine(project.FullName, "tests", "LauncherTests.csproj")))
                 project = project.Parent;
@@ -33,6 +37,8 @@ namespace PokeCatchLauncher
                     test(store);
                     Console.WriteLine("PASS " + test.Method.Name);
                 }
+                BookmarkUpdateTests.Run();
+                SelfUpdateTests.Run();
                 return 0;
             }
             catch (Exception ex)

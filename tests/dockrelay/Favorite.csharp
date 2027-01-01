@@ -48,6 +48,8 @@ class CheckFavorite
             Test("DockBookmark.v192.txt");
             Test("DockBookmark.v194.txt");
             Test("DockBookmark.v194.card.txt");
+            Test("DockBookmark.v195.txt");
+            Test("DockBookmark.v195.card.txt");
             TestRepair();
             return 0;
         }
@@ -148,7 +150,8 @@ class CheckFavorite
             string old = Read(resource,id);
             string next = DockExport.Bookmark(id), profile = Path.Combine(folder,"Default");
             string file = Path.Combine(profile,"Bookmarks");
-            bool v192 = resource == "DockBookmark.v192.txt" || resource == "DockBookmark.v194.txt" || resource == "DockBookmark.v194.card.txt";
+            bool v192 = resource == "DockBookmark.v192.txt" || resource == "DockBookmark.v194.txt" || resource == "DockBookmark.v194.card.txt"
+                || resource == "DockBookmark.v195.txt" || resource == "DockBookmark.v195.card.txt";
             bool v190 = resource == "DockBookmark.v190.txt" || resource == "DockBookmark.v191.txt" || v192;
             Require(next != old && next.Contains("dexBonus") && next.Contains("pokecatch-cloud-friends") &&
                     next.Contains("projectPredictions") && old.Contains("projectPredictions") == v192 &&

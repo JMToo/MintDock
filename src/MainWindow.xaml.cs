@@ -42,6 +42,9 @@ namespace PokeCatchLauncher
             planner = new PlannerHost(store.Root);
             foreach (var a in store.Active) if (a.PublicCard) planner.AllowCard(a.Id, true);
             updates = new LauncherUpdates(store.Root);
+            updates.BeforeInstall=PauseTransfers;
+            updates.Resume+=()=>GameDock.PausedForUpdate=false;
+            updates.InstalledApp+=ExitFromTray;
             InitializeComponent();
             SizeChanged += (s, e) => FitBanner();
             foreach (var a in store.Active) rows.Add(new Row(a) { Unavailable = true });
@@ -93,7 +96,7 @@ namespace PokeCatchLauncher
         {
             if (!updates.Available) updateNotice?.Close();
             string version=LauncherUpdates.Label(LauncherUpdates.Installed);
-            string next=updates.Available ? "发现新版 " + LauncherUpdates.Label(updates.Latest) : null;
+            string next=updates.Installing ? "正在更新…" : updates.Available ? updates.UpdateLabel : null;
             UpdateLabel.Text=next ?? version + (updates.Checking ? "  ·  检查中" : "  ·  检查更新");
             VersionButton.Foreground=(Brush)FindResource(updates.Available?"Mint":"Text");
             updateMenu.Text=next ?? "检查更新";
@@ -106,20 +109,32 @@ namespace PokeCatchLauncher
             if (updateDialog != null && !updateDialog.Dirty) return;
             updateNotice?.Close();
             var notice = new UpdateNotice(updates.Repository, version);
+            if(updates.Signed) notice.SetUpdate(updates,()=>OpenUpdates(true));
             notice.Closed += (s,e) => { if (updateNotice == notice) updateNotice = null; };
             updateNotice = notice;
             notice.Show();
         }
 
         private void Updates_Click(object sender,RoutedEventArgs e) => OpenUpdates();
-        private void OpenUpdates()
+        private async Task PauseTransfers()
+        {
+            GameDock.PausedForUpdate=true;
+            for(int i=0;i<120;i++)
+            {
+                if(closed || exiting) throw new OperationCanceledException();
+                if(!bulk && !rows.Any(r=>r.Busy) && !docks.Values.Any(d=>d.HasTransfer) && !planner.HasUnacknowledged) return;
+                await Task.Delay(250);
+            }
+            throw new InvalidOperationException("数据仍在同步或等待接收。请打开对应账号的助手页面完成接收后重试。");
+        }
+        private void OpenUpdates(bool install=false)
         {
             if (closed || exiting) return;
             if (updateDialog!=null) { updateDialog.Activate(); return; }
             if (!IsVisible) ShowLauncher();
             if (!IsEnabled) return;
             updateNotice?.Close();
-            updateDialog=new UpdateDialog(this,updates);
+            updateDialog=new UpdateDialog(this,updates,install);
             try { updateDialog.ShowDialog(); }
             finally { updateDialog=null; }
         }
@@ -153,7 +168,9 @@ namespace PokeCatchLauncher
         private void ExitFromTray()
         {
             if (closed || exiting) return;
+            if(updates.Installing && !updates.Restarting){ updateDialog?.Activate(); return; }
             exiting = true;
+            if(updates.Restarting) updateDialog?.Close();
             Close();
         }
 
@@ -333,12 +350,14 @@ namespace PokeCatchLauncher
                     if (instance.Keep != keep)
                         throw new InvalidOperationException("该账号的 Edge 进程仍在后台，旧参数尚未释放。请稍后再打开，或检查 Edge 的后台应用设置。");
                 }
-                planner.AllowCard(id, row.Account.PublicCard);
+                // Reopening an ordinary profile must not discard a transfer still
+                // waiting for the assistant tab. Actual opt-out clears it immediately.
+                if(row.Account.PublicCard) planner.AllowCard(id,true);
                 string url = planner.Url(id);
                 browser.Launch(id, keep, url, folder =>
                 {
                     var expected = row.Account.PublicCard ? DockExport.CardBookmark(id) : DockExport.Bookmark(id);
-                    if (instance == null) DockExport.Prepare(folder,id,expected);
+                    if (instance == null) DockExport.Prepare(folder,id,expected,()=>browser.Scan().ContainsKey(id));
                     else
                     {
                         var status = DockExport.Inspect(folder,id,expected);
@@ -533,7 +552,7 @@ namespace PokeCatchLauncher
                     {
                         Browser.CheckFolder(store.Root);
                         Browser.CheckFolder(store.Browsers);
-                        DockExport.Prepare(folder, account.Id, DockExport.Bookmark(account.Id));
+                        DockExport.Prepare(folder, account.Id, DockExport.Bookmark(account.Id),()=>browser.Scan().ContainsKey(account.Id));
                     }
                 }
                 account.PublicCard = next;

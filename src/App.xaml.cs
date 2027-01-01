@@ -15,6 +15,8 @@ namespace PokeCatchLauncher
             base.OnStartup(e);
             try
             {
+                SelfUpdate.Warning = text => MessageBox.Show(text,"MintDock",MessageBoxButton.OK,MessageBoxImage.Warning);
+                if (SelfUpdate.TryHandleStartup(e.Args)) { Shutdown(); return; }
                 string key = @"Local\PokeCatchLauncher.V1." +
                     System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
                 requested = new EventWaitHandle(false, EventResetMode.AutoReset, key + ".Show");
@@ -28,7 +30,9 @@ namespace PokeCatchLauncher
                 var store = new AccountStore(Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PokeCatchLauncher"));
                 store.Load();
+                BookmarkUpdates.Initialize(store.Root);
                 var window = new MainWindow(store);
+                window.ContentRendered += (s,_) => SelfUpdate.Ready();
                 MainWindow = window;
                 incoming = ThreadPool.RegisterWaitForSingleObject(requested,
                     (state, timedOut) => Dispatcher.BeginInvoke(new Action(window.ShowLauncher)), null, -1, false);
@@ -36,6 +40,7 @@ namespace PokeCatchLauncher
             }
             catch (Exception ex)
             {
+                if (SelfUpdate.IsPending) { Shutdown(1); return; }
                 MessageBox.Show("启动器无法打开，现有浏览器数据不会被清除。\n\n" + ex.GetBaseException().Message,
                     "MintDock", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown(1);
