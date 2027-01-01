@@ -40,6 +40,7 @@ namespace PokeCatchLauncher
             this.store = store;
             browser = new Browser(store);
             planner = new PlannerHost(store.Root);
+            foreach (var a in store.Active) if (a.PublicCard) planner.AllowCard(a.Id, true);
             updates = new LauncherUpdates(store.Root);
             InitializeComponent();
             SizeChanged += (s, e) => FitBanner();
@@ -219,7 +220,7 @@ namespace PokeCatchLauncher
                 try { dock.Attach(); docks.Add(id,dock); }
                 catch { if (!dock.Ended) dock.Close(); throw; }
             }
-            catch(Exception ex) { error = "未能连接配队侧栏。" + ex.GetBaseException().Message; }
+            catch(Exception ex) { error = "未能连接助手侧栏。" + ex.GetBaseException().Message; }
         }
         private bool Confirm(string message) => MessageBox.Show(this, message, "MintDock", MessageBoxButton.YesNo,
             MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
@@ -300,8 +301,8 @@ namespace PokeCatchLauncher
                 $"{keepWindows} 个窗口已开启「保持在线」") : "保持在线与锁屏";
             Hint.Text = rows.Any(r => r.Running && r.Minimized && r.Current.Keep)
                 ? "游戏窗口已最小化，可能暂停。请还原窗口，或选择「··· → 放到后台」。"
-                : awake ? "锁屏前请选中游戏分页，勿最小化。切到配队分页时游戏可能离线。"
-                        : "游戏和配队在同一个 Edge 窗口。选中游戏分页后，点左侧「同步 Box」。";
+                : awake ? "锁屏前请选中游戏分页，勿最小化。切到助手页面时游戏可能离线。"
+                        : "游戏和助手在同一个 Edge 窗口。选中游戏分页后，点左侧「同步数据」。";
             timer.Interval = TimeSpan.FromMilliseconds(rows.Any(r => r.Busy) || testStarting > DateTime.UtcNow ? 850 : 3500);
         }
 
@@ -324,10 +325,11 @@ namespace PokeCatchLauncher
                     if (instance.Keep != keep)
                         throw new InvalidOperationException("该账号的 Edge 进程仍在后台，旧参数尚未释放。请稍后再打开，或检查 Edge 的后台应用设置。");
                 }
+                planner.AllowCard(id, row.Account.PublicCard);
                 string url = planner.Url(id);
                 browser.Launch(id, keep, url, folder =>
                 {
-                    if (instance == null) DockExport.Prepare(folder,id,DockExport.Bookmark(id));
+                    if (instance == null) DockExport.Prepare(folder,id,row.Account.PublicCard ? DockExport.CardBookmark(id) : DockExport.Bookmark(id));
                     else if (!System.IO.File.Exists(System.IO.Path.Combine(folder,"Default","Bookmarks")))
                         throw new InvalidOperationException("请等此账号的 Edge 进程退出后再打开，以便安装同步书签。");
                 });
@@ -439,7 +441,9 @@ namespace PokeCatchLauncher
             var row = (Row)button.DataContext;
             var menu = MakeMenu(button);
             MenuItemFor(menu, "重命名", () => Edit(row));
-            MenuItemFor(menu, "补开配队分页", () =>
+            MenuItemFor(menu, row.Account.PublicCard ? "关闭公开名片同步" : "开启公开名片同步",
+                () => TogglePublicCard(row), !row.Running && !row.Busy && !row.Unavailable && !bulk);
+            MenuItemFor(menu, "重新打开助手页面", () =>
             {
                 try { browser.OpenPlanner(row.Account.Id,planner.Url(row.Account.Id)); }
                 catch(Exception ex) { Warn(ex.GetBaseException().Message); }
@@ -450,6 +454,34 @@ namespace PokeCatchLauncher
             menu.IsOpen = true;
         }
 
+        private void TogglePublicCard(Row row)
+        {
+            if (row.Running || row.Busy || row.Unavailable || bulk) return;
+            var account = row.Account;
+            bool next = !account.PublicCard;
+            if (next && !Confirm("为「" + row.Name + "」的专用浏览器开启公开名片同步？\n下次启动后，每次点「同步数据」或使用 PC Box 书签都会把当前游戏账号的昵称、四位公开编号及可识别的头像与框写入临时 JSON，在本机助手保存。请勿分享文件。换游戏账号也会继续生效。\n可在这里关闭，关闭后重新同步可清除旧名片。")) return;
+            try
+            {
+                // Only use a closed, launcher-owned profile. Disabling restores the
+                // non-card favorite before reporting that consent was removed.
+                if (browser.Scan().ContainsKey(account.Id))
+                    throw new InvalidOperationException("请先退出这个账号的专用 Edge 以及其后台进程。");
+                if (!next)
+                {
+                    var folder = store.Folder(account);
+                    if (System.IO.File.Exists(System.IO.Path.Combine(folder, "Default", "Bookmarks")))
+                    {
+                        Browser.CheckFolder(store.Root);
+                        Browser.CheckFolder(store.Browsers);
+                        DockExport.Prepare(folder, account.Id, DockExport.Bookmark(account.Id));
+                    }
+                }
+                account.PublicCard = next;
+                if (SaveOrUndo(() => account.PublicCard = !next))
+                    planner.AllowCard(account.Id, next);
+            }
+            catch (Exception ex) { Warn(ex.GetBaseException().Message); }
+        }
         private void SendBehind(Row row)
         {
             var active = row.Current;

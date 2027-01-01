@@ -19,6 +19,7 @@ namespace PokeCatchLauncher
         internal static string Tag(string id) => Guid.ParseExact(id, "N").ToString("N").Substring(0, 16);
         internal static string Label(string id) => "PC Box " + Tag(id);
         internal static string Bookmark(string id) => ReadFavorite(id, "DockBookmark.txt");
+        internal static string CardBookmark(string id) => ReadFavorite(id, "DockBookmark.card.txt");
         static string ReadFavorite(string id, string resource)
         {
             using (var stream = typeof(DockExport).Assembly.GetManifestResourceStream(resource))
@@ -69,8 +70,8 @@ namespace PokeCatchLauncher
                 string legacy = matches.Length == 1 && (Get(matches[0],"type") as string) == "url"
                     ? Get(matches[0],"url") as string : null;
                 if (legacy == url && legacy != null) return;
-                if (legacy == null || url != Bookmark(id) ||
-                    (legacy != ReadFavorite(id,"DockBookmark.v191.txt") && legacy != ReadFavorite(id,"DockBookmark.v190.txt") &&
+                if (legacy == null || (url != Bookmark(id) && url != CardBookmark(id)) ||
+                    (legacy != Bookmark(id) && legacy != CardBookmark(id) && legacy != ReadFavorite(id,"DockBookmark.v192.txt") && legacy != ReadFavorite(id,"DockBookmark.v191.txt") && legacy != ReadFavorite(id,"DockBookmark.v190.txt") &&
                      legacy != ReadFavorite(id,"DockBookmark.v180.txt") && legacy != ReadFavorite(id,"DockBookmark.v171.txt") &&
                      legacy != ReadFavorite(id,"DockBookmark.v170.txt") && legacy != ReadFavorite(id,"DockBookmark.v160.txt") &&
                      legacy != ReadFavorite(id,"DockBookmark.v152.txt") && legacy != ReadFavorite(id,"DockBookmark.v1.txt")))

@@ -39,7 +39,7 @@ namespace PokeCatchLauncher
                 if (!Running) return Current == null ? "未启动" : "窗口已关 · Edge 驻留";
                 if (Minimized) return "已最小化 · 可能暂停";
                 if (Current.AppMode) return "旧窗口 · 重开启用双分页";
-                return "游戏与配队 · 窗口已打开";
+                return "游戏与助手 · 窗口已打开";
             }
         }
         public string Detail => Pending ? "保持在线设置在该账号下次完整启动时更新。若 Edge 进程仍驻留，请等待其退出。"

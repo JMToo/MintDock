@@ -33,6 +33,10 @@ class CheckFavorite
             using (var hash = SHA256.Create())
                 Require(BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "") ==
                     "B3AD063D2BE31817AF9680D8834676249086E2C9DD8F4B09ADD496BC5B13D0DE", "v1.9.1 script drift");
+            using (var stream = typeof(DockExport).Assembly.GetManifestResourceStream("DockBookmark.v192.txt"))
+            using (var hash = SHA256.Create())
+                Require(BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "") ==
+                    "61901C7CF1158FD3A4C2B731D42A267ED1F86F158B0546C06E2636273DF028FA", "v1.9.2 script drift");
             Test("DockBookmark.v1.txt");
             Test("DockBookmark.v152.txt");
             Test("DockBookmark.v160.txt");
@@ -41,6 +45,7 @@ class CheckFavorite
             Test("DockBookmark.v180.txt");
             Test("DockBookmark.v190.txt");
             Test("DockBookmark.v191.txt");
+            Test("DockBookmark.v192.txt");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
@@ -57,9 +62,11 @@ class CheckFavorite
             string old = Read(resource,id);
             string next = DockExport.Bookmark(id), profile = Path.Combine(folder,"Default");
             string file = Path.Combine(profile,"Bookmarks");
-            bool v190 = resource == "DockBookmark.v190.txt" || resource == "DockBookmark.v191.txt";
+            bool v192 = resource == "DockBookmark.v192.txt";
+            bool v190 = resource == "DockBookmark.v190.txt" || resource == "DockBookmark.v191.txt" || v192;
             Require(next != old && next.Contains("dexBonus") && next.Contains("pokecatch-cloud-friends") &&
-                    next.Contains("projectPredictions") && next.Contains("wildsp") && !old.Contains("projectPredictions") &&
+                    next.Contains("projectPredictions") && old.Contains("projectPredictions") == v192 &&
+                    !next.Contains("exportPublicTrainer") && DockExport.CardBookmark(id).Contains("exportPublicTrainer") &&
                     next.Contains("projectTraining") && next.Contains("training") &&
                     next.Contains("teamSets") && next.Contains("autoSwitch") && next.Contains("gems") &&
                     old.Contains("gems") == v190 && old.Contains("teamSets") == (resource == "DockBookmark.v180.txt" || v190) &&

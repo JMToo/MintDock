@@ -13,6 +13,7 @@ namespace PokeCatchLauncher
         public string Name { get; set; }
         public bool Keep { get; set; }
         public bool Archived { get; set; }
+        public bool PublicCard { get; set; }
         public int Color { get; }
 
         public Account(string name, int color, bool keep = true, string id = null, bool archived = false)
@@ -61,6 +62,7 @@ namespace PokeCatchLauncher
                     var acc = new Account((string)item.Attribute("name"), (int)item.Attribute("color"),
                         (bool)item.Attribute("keep"), (string)item.Attribute("id") ?? "",
                         (bool?)item.Attribute("archived") ?? false);
+                    acc.PublicCard = (bool?)item.Attribute("publicCard") ?? false;
                     Validate(acc.Name);
                     if (acc.Color < 0 || acc.Color > 5 || All.Any(a => a.Id == acc.Id))
                         throw new InvalidDataException("账号清单中存在重复或无效记录。");
@@ -84,7 +86,8 @@ namespace PokeCatchLauncher
             var data = new XElement("accounts", new XAttribute("version", 1),
                 All.Select(a => new XElement("account", new XAttribute("id", a.Id),
                     new XAttribute("name", a.Name), new XAttribute("color", a.Color),
-                    new XAttribute("keep", a.Keep), new XAttribute("archived", a.Archived))));
+                    new XAttribute("keep", a.Keep), new XAttribute("archived", a.Archived),
+                    a.PublicCard ? new XAttribute("publicCard", true) : null)));
             string temp = Config + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

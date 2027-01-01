@@ -1,7 +1,9 @@
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $framework = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319'
-$csc = Join-Path $framework 'csc.exe'
+# Use SDK Roslyn, as PlannerHost uses C# 7+ syntax.
+$sdk = dotnet --version
+$csc = Join-Path (Split-Path (Get-Command dotnet.exe).Source) "sdk\$sdk\Roslyn\bincore\csc.dll"
 $source = [IO.Path]::GetFullPath((Join-Path $root '..\..\src\PlannerHost.cs'))
 $work = Join-Path $root ('fixture-' + [Guid]::NewGuid().ToString('N'))
 $oldTemp = $env:TEMP
@@ -55,7 +57,7 @@ namespace PokeCatchLauncher
 }
 '@
         )
-        & $csc @options @sources $pages
+        & dotnet $csc @options @sources $pages
         if ($LASTEXITCODE -ne 0) { throw 'Test compile failed.' }
     } finally { $reservation.Stop() }
     Write-Output "Relay fixture on 127.0.0.1:$port"

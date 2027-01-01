@@ -16,7 +16,7 @@
    </StackPanel>
   </Grid>
   <TextBlock Margin="0,18,0,0" TextWrapping="Wrap" LineHeight="22" Foreground="#D6DCF3"
-             Text="可以继续游戏，稍后从托盘查看更新。更换版本前，请先等 Box 同步完成，再从托盘退出旧版。"/>
+             Text="可以继续游戏，稍后从托盘查看更新。更换版本前，请等待数据同步完成，再从托盘退出旧版。"/>
   <TextBlock x:Name="Problem" Foreground="{StaticResource Amber}" Visibility="Collapsed" TextWrapping="Wrap"
              Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"/>
   <StackPanel Margin="0,20,0,0" Orientation="Horizontal" HorizontalAlignment="Right">

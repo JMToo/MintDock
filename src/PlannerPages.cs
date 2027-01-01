@@ -127,10 +127,12 @@ namespace PokeCatchLauncher
                 html.IndexOf("function decodeTraining(", script, end-script, StringComparison.Ordinal) < 0 ||
                 html.IndexOf("function decodeInventory(", script, end-script, StringComparison.Ordinal) < 0 ||
                 html.IndexOf("function decodeLoanLevel(", script, end-script, StringComparison.Ordinal) < 0 ||
+                html.IndexOf("function trainerPublicCard(", script, end-script, StringComparison.Ordinal) < 0 ||
+                html.IndexOf("function snapshotRaidAndDex(", script, end-script, StringComparison.Ordinal) < 0 ||
                 html.IndexOf("function decodeWildProjection(", script, end-script, StringComparison.Ordinal) < 0 ||
                 html.IndexOf("function huntRoster(", script, end-script, StringComparison.Ordinal) < 0 ||
                 !html.Contains("function makeProfile(") || !html.Contains("render();"))
-                throw new InvalidDataException("配队页与启动器不兼容。");
+                throw new InvalidDataException("助手页面与启动器不兼容。");
             string head = html.Substring(0, script).Replace("connect-src 'none'", "connect-src 'self'");
             // Stream the adapter after the script instead of duplicating the full
             // document to insert it. The data section can be tens of MB in UTF-16.

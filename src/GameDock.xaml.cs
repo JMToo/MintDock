@@ -67,8 +67,8 @@ namespace PokeCatchLauncher
             Target = target;
             InitializeComponent();
             DataContext = row;
-            Title = "同步与配队 · " + row.Name;
-            State("待同步","同步收藏、地下派遣、洞窟和好友公开借用名单","同\n步","Sub");
+            Title = "训练家助手 · " + row.Name;
+            State("待同步","选中游戏分页，同步收藏、养成进度和派遣等数据","同\n步","Sub");
             hideNotice.Tick += (s,e) => { notice.IsOpen=false; hideNotice.Stop(); };
             timer.Interval = TimeSpan.FromMilliseconds(40);
             timer.Tick += (s,e) => Follow();
@@ -163,12 +163,12 @@ namespace PokeCatchLauncher
             {
                 var done = pending; pending=null;
                 State("已同步\n"+DateTime.Now.ToString("HH:mm"),done.Retained ?
-                    "导入成功，临时文件仍在下载目录。" : "已保存到配队分页的「启动器 Box」","完\n成","Mint",done.Retained);
+                    "导入成功，临时文件仍在下载目录。" : "数据已保存到本账号的助手页面。","完\n成","Mint",done.Retained);
             }
             else if (!delayed && DateTime.UtcNow-published>TimeSpan.FromSeconds(7))
             {
                 delayed=true;
-                State("待接收","已读取 Box。点击侧栏的「配队网页」打开本账号的配队分页。","待\n收","Amber",true);
+                State("待接收","已读取数据。点击侧栏的「助手页面」完成接收。","待\n收","Amber",true);
             }
         }
 
@@ -230,7 +230,7 @@ namespace PokeCatchLauncher
                 pending=result;
                 delayed=false;
                 published=DateTime.UtcNow;
-                State("导入中","已读取 Box，等待配队页保存","导\n入","Sub");
+                State("导入中","已读取数据，等待助手页面保存","导\n入","Sub");
                 Follow();
             }
             catch(Exception ex)

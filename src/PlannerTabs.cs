@@ -30,7 +30,7 @@ namespace PokeCatchLauncher
                 if (await Task.WhenAny(probe, Task.Delay(3500, token)) != probe)
                 {
                     stop.Cancel();
-                    throw new InvalidOperationException("Edge 没有及时响应，请稍后重试，或在启动器的「···」补开配队分页。");
+                    throw new InvalidOperationException("Edge 没有及时响应，请稍后重试，或在启动器的「···」选择「重新打开助手页面」。");
                 }
                 stop.Cancel();
                 if (await probe)

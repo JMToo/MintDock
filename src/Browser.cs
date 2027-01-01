@@ -179,7 +179,7 @@ namespace PokeCatchLauncher
             CheckFolder(dir);
             var args = "--user-data-dir=\"" + dir + "\" --profile-directory=Default \"" + url + "\"";
             using (var p = Process.Start(new ProcessStartInfo(Exe,args) {UseShellExecute=false}))
-                if (p==null) throw new InvalidOperationException("无法打开配队分页。");
+                if (p==null) throw new InvalidOperationException("无法打开助手页面。");
         }
     }
 

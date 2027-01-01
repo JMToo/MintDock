@@ -32,8 +32,8 @@
     const tag = document.createElement('small');
     tag.style.cssText = 'flex-shrink:0;font-size:12px;border:1px solid currentColor;border-radius:6px;padding:2px 6px';
     tag.textContent = source === 'online' ? '线上版' : source === 'cached' ? '上次在线版' : '内置备用版';
-    tag.title = source === 'online' ? '配队页来自 pokecatch-boxsync.pages.dev，刷新可检查更新'
-      : '暂时未能加载最新配队页，刷新可重试。Box 和派遣记录仍可同步。';
+    tag.title = source === 'online' ? '助手页面来自 pokecatch-boxsync.pages.dev，刷新可检查更新'
+      : '暂时未能加载最新助手页面，刷新可重试。仍可同步数据。';
     if (source !== 'online') tag.style.color = 'var(--gold)';
     panel.append(tag);
   }
@@ -96,15 +96,16 @@
     if (!entries.length || unknown.length) return false;
     const items = makeProfile('',entries).items;
     const sync = profileSync(items,box.expedition,box.training);
+    if(box.publicCard&&typeof attachTrainerCard==='function')attachTrainerCard(sync,box.publicCard,'dock');
     if (!storageMatches()) {
-      halt('本机档案已变化或无法保存。请检查浏览器存储并刷新配队页。');
+      halt('本机档案已变化或无法保存。请检查浏览器存储并刷新助手页面。');
       return false;
     }
     let target = profiles.find(p => p.device === marker);
     const origin = current(), fresh = !target;
     if (fresh) {
       if (profiles.length >= 100) {
-        halt('已达 100 个档案。请先备份并整理档案，再刷新配队页。');
+        halt('已达 100 个档案。请先备份并整理档案，再刷新助手页面。');
         return false;
       }
       let name = '启动器 Box', n = 1;
@@ -180,7 +181,7 @@
       failures = 0;
       display(note);
     } catch {
-      if (++failures >= 5) halt('连接已暂停。请确认启动器仍在运行，再刷新配队页。');
+      if (++failures >= 5) halt('连接已暂停。请确认启动器仍在运行，再刷新助手页面。');
       else display((ack ? '导入已完成，正在重试确认' : '正在重新连接启动器') + '（' + failures + '/5）');
     } finally {
       busy = false;

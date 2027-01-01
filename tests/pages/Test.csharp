@@ -15,7 +15,9 @@ class CheckPages
     const string Site = "https://pokecatch-boxsync.pages.dev/";
     static readonly Version Loader = typeof(PlannerPages).Assembly.GetName().Version;
     static readonly bool Training = Loader >= new Version(1,7,0);
-    static readonly string[] Required = Loader >= new Version(1,9,2)
+    static readonly string[] Required = Loader >= new Version(1,9,3)
+        ? new[] { "function profileSync(", "function decodeTraining(", "function huntRoster(", "function decodeInventory(", "function decodeLoanLevel(", "function decodeWildProjection(", "function snapshotRaidAndDex(", "function trainerPublicCard(" }
+        : Loader >= new Version(1,9,2)
         ? new[] { "function profileSync(", "function decodeTraining(", "function huntRoster(", "function decodeInventory(", "function decodeLoanLevel(", "function decodeWildProjection(" }
         : Loader >= new Version(1,9,1)
         ? new[] { "function profileSync(", "function decodeTraining(", "function huntRoster(", "function decodeInventory(", "function decodeLoanLevel(" }
@@ -179,7 +181,7 @@ class CheckPages
             {
                 var content = Read(live.GetPage());
                 Confirm(content, "online");
-                Check(content.Contains("/*BS6*/"), "latest planner");
+                Check(content.Contains(Loader >= new Version(1,9,3) ? "/*BS10*/" : "/*BS6*/"), "latest planner");
                 Console.WriteLine("PASS production site via the release executable");
             }
         }

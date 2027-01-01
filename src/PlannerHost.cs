@@ -46,7 +46,7 @@ namespace PokeCatchLauncher
                 {
                     string key = LoadSecret(id);
                     foreach (Channel existing in channels.Values)
-                        if (existing.Secret == key) throw new InvalidDataException("配队页授权文件重复。");
+                        if (existing.Secret == key) throw new InvalidDataException("助手页面的授权文件重复。");
                     channel.Secret = key;
                 }
                 if (listener == null) Start();
@@ -54,14 +54,32 @@ namespace PokeCatchLauncher
             }
         }
 
+        private readonly HashSet<string> publicCards = new HashSet<string>();
+        internal void AllowCard(string id, bool allow)
+        {
+            if (!Hex(id, 32)) throw new ArgumentException("无效的账号编号。", "id");
+            lock (gate)
+            {
+                if (allow) publicCards.Add(id);
+                else
+                {
+                    publicCards.Remove(id);
+                    if (channels.TryGetValue(id, out var c)) { c.Response = null; c.Revision = null; c.Ack = false; }
+                }
+            }
+        }
+
         internal string Publish(string id, string json)
         {
-            string box = new Payload(json).ReadBox();
+            bool enabled;
+            lock (gate) enabled = publicCards.Contains(id);
+            string box = new Payload(json).ReadBox(enabled);
             string revision = Guid.NewGuid().ToString("N");
             byte[] data = Utf8.GetBytes("{\"revision\":\"" + revision + "\",\"box\":" + box + "}");
             lock (gate)
             {
                 Channel channel = GetChannel(id);
+                if (enabled && !publicCards.Contains(id)) throw new InvalidDataException("名片授权已变化，请重新同步。");
                 channel.Revision = revision;
                 channel.Response = data;
                 channel.Ack = false;
@@ -103,16 +121,16 @@ namespace PokeCatchLauncher
             {
                 folder = Path.Combine(folder, part);
                 if ((Directory.CreateDirectory(folder).Attributes & FileAttributes.ReparsePoint) != 0)
-                    throw new InvalidDataException("配队页目录不可使用链接。");
+                    throw new InvalidDataException("助手页面目录不可使用链接。");
             }
             string file = Path.Combine(folder, "key");
             if (File.Exists(file))
             {
                 var info = new FileInfo(file);
                 if (info.Length != 64 || (info.Attributes & FileAttributes.ReparsePoint) != 0)
-                    throw new InvalidDataException("配队页授权文件无效。");
+                    throw new InvalidDataException("助手页面的授权文件无效。");
                 string key = File.ReadAllText(file, Utf8);
-                if (!Hex(key, 64)) throw new InvalidDataException("配队页授权文件无效。");
+                if (!Hex(key, 64)) throw new InvalidDataException("助手页面的授权文件无效。");
                 return key;
             }
             var random = new byte[32];
@@ -133,7 +151,7 @@ namespace PokeCatchLauncher
             using (Stream stream = typeof(PlannerHost).Assembly.GetManifestResourceStream("DockPlanner.gz"))
             using (var memory = new MemoryStream())
             {
-                if (stream == null) throw new InvalidDataException("找不到内置配队页。");
+                if (stream == null) throw new InvalidDataException("找不到内置助手页面。");
                 stream.CopyTo(memory);
                 fallback = memory.ToArray();
             }
@@ -452,11 +470,11 @@ namespace PokeCatchLauncher
                 return revision;
             }
 
-            internal string ReadBox()
+            internal string ReadBox(bool allowCard = false)
             {
                 var b = new StringBuilder("{\"format\":\"pc-box-1\",\"ownedOnly\":true,\"mons\":[");
                 bool format = false, owned = false, mons = false;
-                string expedition = null, training = null;
+                string expedition = null, training = null, card = null;
                 Expect('{');
                 do
                 {
@@ -466,6 +484,7 @@ namespace PokeCatchLauncher
                     else if (key == "ownedOnly" && !owned) { Check(Flag()); owned = true; }
                     else if (key == "expedition" && expedition == null) expedition = EncodedField(8192);
                     else if (key == "training" && training == null) training = EncodedField(1024 * 1024);
+                    else if (key == "publicCard" && allowCard && card == null) card = EncodedField(20480);
                     else if (key == "mons" && !mons)
                     {
                         Expect('[');
@@ -484,6 +503,11 @@ namespace PokeCatchLauncher
                 Expect('}'); Skip();
                 Check(pos == text.Length && format && owned && mons);
                 b.Append(']');
+                if (card != null)
+                {
+                    Check(training != null && expedition != null);
+                    b.Append(",\"publicCard\":\"").Append(card).Append('"');
+                }
                 if (expedition != null) b.Append(",\"expedition\":\"").Append(expedition).Append('"');
                 if (training != null) b.Append(",\"training\":\"").Append(training).Append('"');
                 return b.Append('}').ToString();
